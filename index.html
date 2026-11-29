@@ -149,6 +149,8 @@ header.searching h1{display:none}
 .sheet label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
 .sheet input:not([type=checkbox]):not([type=file]):not([type=radio]):not([type=range]),.sheet textarea{width:100%;box-sizing:border-box;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .sheet textarea{min-height:76px;resize:vertical}
+.sheet .actions .btn{min-width:0;padding-left:12px;padding-right:12px}
+.sheet .actions{flex-wrap:wrap}
 .sheet p{margin:0;font-size:13.5px;color:var(--muted)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
 .seg{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
@@ -463,6 +465,7 @@ async function doSync(interactive){
       await drive("upload/drive/v3/files/" + id + "?uploadType=media", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({items})}, tk);
     }
     render();
+    if (window.Inbox) Inbox.sync(tk);
     const t = new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
     setSync("ok", "Синхронизировано в " + t); needGesture = false; lastSync = Date.now(); tapRetry = 1;
   } catch(e) {
@@ -912,6 +915,10 @@ function openSettings(){
     <div class="status" id="syncStatus">${esc(setSync.msg || (g.signedIn ? "Готово к синхронизации" : "Не выполнен вход"))}</div>
     <div class="actions"><button class="btn" type="button" id="gIn">${g.signedIn ? "Синхронизировать сейчас" : "Войти в Google"}</button></div>
     ${g.signedIn ? `<div class="actions"><button class="btn sec" type="button" id="gOut">Выйти из Google</button></div>` : ""}
+    <h3>Gemini</h3>
+    <p>Gemini может записывать в приложение голосом: во «Входящие» (Смотреть, Затеи, Мысли, Хотелки, Рецепты) и в «Дневник». Скопируй инструкцию и вставь её один раз в своего бота.</p>
+    <div class="status" id="inboxSt">${esc(window.Inbox ? Inbox.info().status || "Ещё не проверял" : "")}</div>
+    <div class="actions"><button class="btn sec" type="button" id="gCopy">Копировать инструкцию для Gem</button><button class="btn sec" type="button" id="gCheck">Проверить входящие сейчас</button>${window.Inbox && Inbox.info().link ? `<a class="btn sec" href="${esc(Inbox.info().link)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;text-align:center">Открыть таблицу «Входящие»</a>` : ""}</div>
     <h3>Импорт из Notion</h3>
     <p>Выгрузи базу из Notion в CSV и выбери файл. Записи, которые уже есть (по названию), обновляются: статус и дата берутся из файла.</p>
     <div class="actions"><button class="btn sec" type="button" id="cImp">Выбрать CSV</button><input id="cFile" type="file" accept=".csv,text/csv" hidden></div>
@@ -927,6 +934,8 @@ function openSettings(){
     try { if (token && window.google) google.accounts.oauth2.revoke(token, () => {}); } catch(e) {}
     token = null; try { localStorage.removeItem("wiki-tok"); localStorage.removeItem("wiki-health"); localStorage.removeItem("wiki-health-g"); localStorage.removeItem("wiki-receipts"); localStorage.removeItem("wiki-receipts-g"); localStorage.removeItem("wiki-diary"); } catch(e) {} g.signedIn = false; g.fileId = ""; saveG(); setSync("off", "Вышел из Google"); closeOverlay();
   };
+  $("#gCopy").onclick = async () => { try { await navigator.clipboard.writeText(window.GEM_ALL || ""); toast("Инструкция скопирована"); } catch(e) { toast("Не удалось скопировать"); } };
+  $("#gCheck").onclick = async () => { $("#inboxSt").textContent = "Проверяю…"; await Inbox.run(); const st = $("#inboxSt"); if (st) st.textContent = Inbox.info().status; };
   $("#cImp").onclick = () => $("#cFile").click();
   $("#cFile").onchange = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1153,5 +1162,6 @@ render();
 setSync("off", g.signedIn ? "Синхронизация включена" : "Войди в Google, чтобы синхронизировать");
 doSync(false);
 </script>
+<script src="inbox.js" defer></script>
 </body>
 </html>
