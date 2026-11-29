@@ -44,6 +44,7 @@ const yes = v => ["да","1","true","yes","+","✓","♥","избранное"].
 const hash = s => { let h = 5381; s = String(s || ""); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h) + ":" + s.length; };
 
 /* ---------- запись <-> строка таблицы ---------- */
+const TN = c => "wikivazr " + c.name;
 const SECS = () => LISTS.filter(l => !l.view || l.id === "diary");
 const DONE = ["готово","сделано","куплено","просмотрено","прочитано","done","выполнено"], NOW = ["сейчас","смотрю","делаю","читаю"];
 function colsOf(c){
@@ -138,10 +139,15 @@ async function ensureSheet(tk, c){
     delete S.sheets[c.id];
   }
   const folder = await folderOf(tk);
-  let id = await findOldest(`mimeType='${MIME}' and name='${c.name}' and '${folder}' in parents and trashed=false`, tk);
+  const nm = TN(c);
+  let id = await findOldest(`mimeType='${MIME}' and name='${nm}' and '${folder}' in parents and trashed=false`, tk);
+  if (!id && c.id === "diary"){ // старый «Дневник» становится частью базы
+    id = await findOldest(`mimeType='${MIME}' and name='Дневник' and '${folder}' in parents and trashed=false`, tk);
+    if (id) await drive(`${DRV}/${id}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name:nm})}, tk);
+  }
   if (!id){
     const rows = items.filter(i => !i.deleted && i.list === c.id && fItem(i)).sort((a, b) => String(a.created).localeCompare(String(b.created))).map(i => rowOf(i, fItem(i), c));
-    id = await createSheet(tk, folder, c.name, [colsOf(c), ...rows]);
+    id = await createSheet(tk, folder, nm, [colsOf(c), ...rows]);
   }
   S.sheets[c.id] = id; ssave(); return id;
 }
@@ -234,11 +240,11 @@ async function sync(tk){
 }
 
 Object.defineProperty(window, "GEM_ALL", {get(){
-  const lines = SECS().map(c => `• «${c.name}»: ${colsOf(c).filter(k => !["Удалить","ID","Создано"].includes(k)).join(" | ")}`).join("\n");
-  return `Моя информация лежит в папке «wikivazr» на моём Google Диске. В ней по одной Google-таблице на раздел, одна строка = одна запись:
+  const lines = SECS().map(c => `• «${TN(c)}»: ${colsOf(c).filter(k => !["Удалить","ID","Создано"].includes(k)).join(" | ")}`).join("\n");
+  return `Моя информация лежит в папке «wikivazr» на моём Google Диске. В ней по одной Google-таблице на раздел, названия начинаются с «wikivazr», одна строка = одна запись:
 ${lines}
 Правила:
-- Новых файлов и таблиц не создавай: правь только уже существующие таблицы в этой папке. Если нужной таблицы нет, скажи мне об этом.
+- Новых файлов и таблиц не создавай: правь только таблицы «wikivazr …» в этой папке. Если нужной таблицы нет, скажи мне об этом.
 - Новая запись: новая строка в конец нужной таблицы. Колонки Удалить, ID, Создано не трогай (их ведёт приложение). Чего я не говорил — оставляй пустым.
 - Изменить запись: найди строку и поправь ячейки, дубль не создавай. Заметку и ингредиенты дополняй, не стирай. Первую строку и другие строки не удаляй.
 - Статус: «хочу», «сейчас» или готово («посмотрено» / «сделано» / «куплено»). Оценка 1–5, Избранное «да». Тип: фильм, сериал, мульт, книга, игра. Даты ГГГГ-ММ-ДД, время ЧЧ:ММ.

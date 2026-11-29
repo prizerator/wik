@@ -484,8 +484,7 @@ async function doSync(interactive){
 // Заранее грузим скрипт входа Google, чтобы окно входа открывалось сразу по нажатию (иначе браузер его блокирует).
 if (clientId()) loadGIS().catch(() => {});
 let lastSync = 0, tapRetry = 1;
-const syncIfStale = () => { if (Date.now() - lastSync > 15000) doSync(false); };
-setInterval(() => { if (document.visibilityState === "visible") syncIfStale(); }, 45000); // пока приложение открыто, подтягиваем правки из таблиц (Gemini) сами
+const syncIfStale = () => { if (Date.now() - lastSync > 60000) doSync(false); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncIfStale(); });
 window.addEventListener("online", syncIfStale);
 
