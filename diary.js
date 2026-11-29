@@ -155,7 +155,7 @@ css.textContent = `
 .dbtn.pri{background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--stroke) border-box;border-color:transparent;font-weight:700}
 .dcharts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
 .dch{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
-.dch .h{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.dch .h b{color:var(--ink)}
+.dch .h{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--muted)}.dch .h b{color:var(--ink);white-space:nowrap}.dch .h span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dins{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.4}
 .dins p{margin:4px 0}
 .dlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
@@ -166,7 +166,12 @@ css.textContent = `
 .dday .nt{font-size:13px;color:var(--muted);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .drow5{display:flex;gap:6px}.drow5 button{flex:1;border:2px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 0;font-size:16px;font-weight:700}
 .drow5 button.on{background:linear-gradient(var(--surface),var(--surface)) padding-box,var(--stroke) border-box;border-color:transparent}
-.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dgrid>*{min-width:0}
+.dgem{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:2px 12px;margin:0 0 12px}
+.dgem summary{cursor:pointer;padding:10px 0;font-weight:600;font-size:14px;list-style:none}.dgem summary::-webkit-details-marker{display:none}
+.dgem[open] summary{border-bottom:1px solid var(--line)}
+.dgi{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.dgi:last-child{border-bottom:0}
+.dgi .dbtn{flex:none;min-width:132px;justify-content:center}.dgi p{margin:0;font-size:13px;color:var(--muted);line-height:1.35}
 `;
 document.head.appendChild(css);
 
@@ -195,8 +200,14 @@ function render(){
   const bps = last.map(r => bpAvg(r.bp));
   const ins = insights(rows);
   root.innerHTML = `
-    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ День</button><button class="dbtn" type="button" data-a="paste">Вставить из Gem</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить">↻</button>${D.link ? `<a class="dbtn" href="${esc(D.link)}" target="_blank" rel="noopener noreferrer">Таблица ↗</a>` : ""}<button class="dbtn" type="button" data-a="gem">Инструкция для Gem</button><button class="dbtn" type="button" data-a="week">7 дней → буфер</button></div>
+    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ Добавить день или давление</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить из таблицы" title="Обновить из таблицы">↻</button></div>
     <div class="dst">${esc(status)}</div>
+    <details class="dgem"><summary>Gemini и таблица ▾</summary>
+      <div class="dgi"><button class="dbtn" type="button" data-a="gem">Копировать инструкцию</button><p>Текст для твоего Gem: что писать в таблицу и в каком виде. Вставь один раз в настройки бота.</p></div>
+      <div class="dgi"><button class="dbtn" type="button" data-a="paste">Вставить от бота</button><p>Если бот не смог записать в таблицу сам и выдал строку, вставь её сюда.</p></div>
+      <div class="dgi"><button class="dbtn" type="button" data-a="week">Копировать 7 дней</button><p>Последняя неделя текстом. Вставь боту в новый чат, если ему нужна история.</p></div>
+      ${D.link ? `<div class="dgi"><a class="dbtn" href="${esc(D.link)}" target="_blank" rel="noopener noreferrer">Открыть таблицу ↗</a><p>Сама Google-таблица на твоём Диске.</p></div>` : ""}
+    </details>
     ${rows.length ? `<div class="dcharts">${chart("Сон, ч", sl, 3, 11, "#7b8cff", "ч")}${chart("Самочувствие", last.map(r => r.feel), 1, 5, "#3fbf8a", "")}${chart("Энергия", last.map(r => r.energy), 1, 5, "#f2a93b", "")}${chart("Настроение", last.map(r => r.mood), 1, 5, "#e0699b", "")}${bps.some(Boolean) ? chart("Давление", bps.map(b => b ? b.s : null), 50, 180, "#e5484d", "bp", bps.map(b => b ? b.d : null)) : ""}${chart("Ккал", last.map(r => r.kcal), 0, Math.max(3000, ...last.map(r => +r.kcal || 0)), "#a779e8", "ккал")}</div>
     ${ins.length ? `<div class="dins"><b>Закономерности</b>${ins.map(t => `<p>${esc(t)}</p>`).join("")}</div>` : (rows.length < 10 ? `<div class="dins">Закономерности появятся, когда наберётся хотя бы 10 дней со сном и оценками.</div>` : "")}
     <div class="dlist">${[...rows].reverse().map(r => { const i = rows.indexOf(r), s = sleepOf(i, rows);

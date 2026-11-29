@@ -1,4 +1,4 @@
-const CACHE = "wiki-v43";
+const CACHE = "wiki-v44";
 const FILES = ["./", "index.html","health.js","receipts.js","diary.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
