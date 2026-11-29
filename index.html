@@ -457,15 +457,17 @@ async function doSync(interactive){
     let tk;
     try { tk = await getToken(interactive); }
     catch(e) { needGesture = !interactive; setSync("auth", interactive ? "Вход не выполнен: " + e.message : "Нужно войти, нажми на кружок"); return; }
-    const id = await ensureFile(tk);
-    let remote = [];
-    try { const j = await (await drive("drive/v3/files/" + id + "?alt=media", {}, tk)).json(); remote = Array.isArray(j.items) ? j.items : []; } catch(e) { if (e.status) throw e; }
-    items = mergeItems(items, remote); persist();
-    if (JSON.stringify(byId(items)) !== JSON.stringify(byId(remote))){
-      await drive("upload/drive/v3/files/" + id + "?uploadType=media", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({items})}, tk);
+    if (window.DB) await DB.sync(tk);
+    else {
+      const id = await ensureFile(tk);
+      let remote = [];
+      try { const j = await (await drive("drive/v3/files/" + id + "?alt=media", {}, tk)).json(); remote = Array.isArray(j.items) ? j.items : []; } catch(e) { if (e.status) throw e; }
+      items = mergeItems(items, remote); persist();
+      if (JSON.stringify(byId(items)) !== JSON.stringify(byId(remote))){
+        await drive("upload/drive/v3/files/" + id + "?uploadType=media", {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({items})}, tk);
+      }
     }
     render();
-    if (window.Inbox) Inbox.sync(tk);
     const t = new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
     setSync("ok", "Синхронизировано в " + t); needGesture = false; lastSync = Date.now(); tapRetry = 1;
   } catch(e) {
@@ -916,9 +918,8 @@ function openSettings(){
     <div class="actions"><button class="btn" type="button" id="gIn">${g.signedIn ? "Синхронизировать сейчас" : "Войти в Google"}</button></div>
     ${g.signedIn ? `<div class="actions"><button class="btn sec" type="button" id="gOut">Выйти из Google</button></div>` : ""}
     <h3>Gemini</h3>
-    <p>Gemini может записывать в приложение голосом: во «Входящие» (Смотреть, Затеи, Мысли, Хотелки, Рецепты) и в «Дневник». Скопируй инструкцию и вставь её один раз в своего бота.</p>
-    <div class="status" id="inboxSt">${esc(window.Inbox ? Inbox.info().status || "Ещё не проверял" : "")}</div>
-    <div class="actions"><button class="btn sec" type="button" id="gCopy">Копировать инструкцию для Gem</button><button class="btn sec" type="button" id="gCheck">Проверить входящие сейчас</button>${window.Inbox && Inbox.info().link ? `<a class="btn sec" href="${esc(Inbox.info().link)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;text-align:center">Открыть таблицу «Входящие»</a>` : ""}</div>
+    <p>Вся база лежит в одной Google-таблице «wikivazr база» на твоём Диске. Приложение и Gemini пишут в одни и те же строки. Скопируй инструкцию и вставь её один раз в своего бота.</p>
+    <div class="actions"><button class="btn sec" type="button" id="gCopy">Копировать инструкцию для Gem</button>${window.DB && DB.info().link ? `<a class="btn sec" href="${esc(DB.info().link)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none;text-align:center">Открыть папку с таблицами</a>` : ""}</div>
     <h3>Импорт из Notion</h3>
     <p>Выгрузи базу из Notion в CSV и выбери файл. Записи, которые уже есть (по названию), обновляются: статус и дата берутся из файла.</p>
     <div class="actions"><button class="btn sec" type="button" id="cImp">Выбрать CSV</button><input id="cFile" type="file" accept=".csv,text/csv" hidden></div>
@@ -932,10 +933,9 @@ function openSettings(){
   const go = $("#gOut");
   if (go) go.onclick = () => {
     try { if (token && window.google) google.accounts.oauth2.revoke(token, () => {}); } catch(e) {}
-    token = null; try { localStorage.removeItem("wiki-tok"); localStorage.removeItem("wiki-health"); localStorage.removeItem("wiki-health-g"); localStorage.removeItem("wiki-receipts"); localStorage.removeItem("wiki-receipts-g"); localStorage.removeItem("wiki-diary"); } catch(e) {} g.signedIn = false; g.fileId = ""; saveG(); setSync("off", "Вышел из Google"); closeOverlay();
+    token = null; try { localStorage.removeItem("wiki-tok"); localStorage.removeItem("wiki-health"); localStorage.removeItem("wiki-health-g"); localStorage.removeItem("wiki-receipts"); localStorage.removeItem("wiki-receipts-g"); localStorage.removeItem("wiki-diary"); localStorage.removeItem("wiki-db"); localStorage.removeItem("wiki-inbox"); } catch(e) {} g.signedIn = false; g.fileId = ""; saveG(); setSync("off", "Вышел из Google"); closeOverlay();
   };
   $("#gCopy").onclick = async () => { try { await navigator.clipboard.writeText(window.GEM_ALL || ""); toast("Инструкция скопирована"); } catch(e) { toast("Не удалось скопировать"); } };
-  $("#gCheck").onclick = async () => { $("#inboxSt").textContent = "Проверяю…"; await Inbox.run(); const st = $("#inboxSt"); if (st) st.textContent = Inbox.info().status; };
   $("#cImp").onclick = () => $("#cFile").click();
   $("#cFile").onchange = async e => {
     const f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1162,6 +1162,6 @@ render();
 setSync("off", g.signedIn ? "Синхронизация включена" : "Войди в Google, чтобы синхронизировать");
 doSync(false);
 </script>
-<script src="inbox.js" defer></script>
+<script src="db.js" defer></script>
 </body>
 </html>

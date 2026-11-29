@@ -10,99 +10,25 @@ const today = () => { const d = new Date(); return d.getFullYear() + "-" + Strin
 const fmtD = d => d.slice(8, 10) + "." + d.slice(5, 7);
 const wd = d => ["вс","пн","вт","ср","чт","пт","сб"][new Date(d + "T12:00:00").getDay()];
 
-let D = {rows:[], pending:[], fileId:"", link:""};
-try { const v = JSON.parse(localStorage.getItem(DK)); if (v) D = {rows:v.rows || [], pending:v.pending || [], fileId:v.fileId || "", link:v.link || ""}; } catch(e) {}
-const dsave = () => { try { localStorage.setItem(DK, JSON.stringify(D)); } catch(e) {} };
-let status = "", syncing = false, again = false;
-
-/* ---------- разбор таблицы ---------- */
-function parseCsv(t){
-  const out = []; let row = [], cur = "", q = false;
-  for (let i = 0; i < t.length; i++){
-    const ch = t[i];
-    if (q){ if (ch === '"'){ if (t[i + 1] === '"'){ cur += '"'; i++; } else q = false; } else cur += ch; }
-    else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cur); cur = ""; }
-    else if (ch === "\n" || ch === "\r"){ if (ch === "\r" && t[i + 1] === "\n") i++; row.push(cur); out.push(row); row = []; cur = ""; }
-    else cur += ch;
-  }
-  if (cur !== "" || row.length){ row.push(cur); out.push(row); }
-  return out;
-}
-const csvCell = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-function toCsv(rows){
-  return [COLS, ...rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note, r.bp])].map(r => r.map(csvCell).join(",")).join("\n") + "\n";
-}
+const num = v => (v === "" || v == null) ? "" : (isFinite(+v) ? +v : "");
+const rowsOf = () => items.filter(i => i.list === "diary" && !i.deleted && pDate(i.d)).map(i => ({d:pDate(i.d), up:pTime(i.up), bed:pTime(i.bed), feel:num(i.feel), energy:num(i.energy), mood:num(i.mood), kcal:num(i.kcal), p:num(i.p), f:num(i.f), c:num(i.c), note:String(i.note || ""), bp:String(i.bp || "")})).sort((a, b) => a.d.localeCompare(b.d));
+const pNum = s => { const n = parseFloat(String(s ?? "").replace(",", ".").replace(/[^\d.\-]/g, "")); return isFinite(n) ? n : ""; };
+const p5 = s => { const n = pNum(s); return n === "" ? "" : Math.min(5, Math.max(1, Math.round(n))); };
 function pDate(s){
   s = String(s || "").trim(); let m;
   if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
-  if ((m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/))) return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
-  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))){ let a = +m[1], b = +m[2]; if (a > 12){ const x = a; a = b; b = x; } return m[3] + "-" + String(a).padStart(2, "0") + "-" + String(b).padStart(2, "0"); }
   return "";
 }
-function pTime(s){
-  const m = String(s || "").trim().match(/^(\d{1,2})[:.](\d{2})(?::\d{2})?\s*(AM|PM)?$/i); if (!m) return "";
-  let h = +m[1]; if (m[3]){ const pm = m[3].toUpperCase() === "PM"; if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
-  return h > 23 || +m[2] > 59 ? "" : String(h).padStart(2, "0") + ":" + m[2];
-}
-const pNum = s => { const n = parseFloat(String(s ?? "").replace(",", ".").replace(/[^\d.\-]/g, "")); return isFinite(n) ? n : ""; };
-const p5 = s => { const n = pNum(s); return n === "" ? "" : Math.min(5, Math.max(1, Math.round(n))); };
-function rowsFromCsv(t){
-  const all = parseCsv(t); if (all.length < 2) return [];
-  const idx = {}; all[0].forEach((h, i) => idx[String(h).trim().toLowerCase()] = i);
-  const g = (r, k) => r[idx[k.toLowerCase()]] ?? "";
-  const byD = new Map();
-  all.slice(1).forEach(r => {
-    const d = pDate(g(r, "Дата")); if (!d) return;
-    byD.set(d, {d, up:pTime(g(r, "Подъём")), bed:pTime(g(r, "Отбой")), feel:p5(g(r, "Самочувствие")), energy:p5(g(r, "Энергия")), mood:p5(g(r, "Настроение")),
-      kcal:pNum(g(r, "Ккал")), p:pNum(g(r, "Белки")), f:pNum(g(r, "Жиры")), c:pNum(g(r, "Углеводы")), note:String(g(r, "Заметка")).trim(), bp:String(g(r, "Давление")).trim()});
-  });
-  return [...byD.values()].sort((a, b) => a.d.localeCompare(b.d));
-}
-const upsert = (rows, r) => { const i = rows.findIndex(x => x.d === r.d); if (i >= 0) rows[i] = r; else rows.push(r); rows.sort((a, b) => a.d.localeCompare(b.d)); return rows; };
-
-/* ---------- Диск ---------- */
-async function ensureSheet(tk){
-  if (D.fileId){
-    try { const r = await (await drive(`${DRV}/${D.fileId}?fields=id,trashed,webViewLink`, {}, tk)).json(); if (!r.trashed){ D.link = r.webViewLink || D.link; return D.fileId; } } catch(e) { if (e.status !== 404) throw e; }
-    D.fileId = "";
-  }
-  const fid = await ensureFile(tk);
-  const folder = (await (await drive(`${DRV}/${fid}?fields=parents`, {}, tk)).json()).parents[0];
-  let id = await findOldest(`mimeType='${MIME}' and name='${SHEET}' and '${folder}' in parents and trashed=false`, tk);
-  if (!id){
-    const b = "wd" + Math.random().toString(36).slice(2);
-    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:SHEET, mimeType:MIME, parents:[folder]})}\r\n--${b}\r\nContent-Type: text/csv; charset=UTF-8\r\n\r\n${toCsv(D.rows)}\r\n--${b}--`;
-    id = (await (await drive("upload/drive/v3/files?uploadType=multipart&fields=id", {method:"POST", headers:{"Content-Type":"multipart/related; boundary=" + b}, body}, tk)).json()).id;
-  }
-  D.fileId = id; dsave();
-  try { D.link = (await (await drive(`${DRV}/${id}?fields=webViewLink`, {}, tk)).json()).webViewLink || ""; dsave(); } catch(e) {}
-  return id;
-}
-const readRemote = async (tk, id) => { const t = await (await drive(`${DRV}/${id}/export?mimeType=text/csv`, {}, tk)).text(); const h = (parseCsv(t)[0] || []).map(x => String(x).trim().toLowerCase()); return {rows:rowsFromCsv(t), full:h.includes("давление")}; };
-const writeRemote = (tk, id, rows) => drive(`upload/drive/v3/files/${id}?uploadType=media`, {method:"PATCH", headers:{"Content-Type":"text/csv; charset=UTF-8"}, body:toCsv(rows)}, tk);
-
-async function dSync(interactive){
-  if (syncing){ again = true; return; }
-  if (!navigator.onLine){ status = "Нет сети, показываю сохранённое"; render(); return; }
-  syncing = true; status = "Синхронизирую…"; render();
-  try {
-    const tk = await getToken(interactive);
-    const id = await ensureSheet(tk);
-    const rr = await readRemote(tk, id); let rows = rr.rows, rewrite = !rr.full;
-    if (rewrite) await writeRemote(tk, id, rows);
-    if (D.pending.length){ D.pending.forEach(p => { if (p.del) rows = rows.filter(x => x.d !== p.d); else rows = upsert(rows, p); }); await writeRemote(tk, id, rows); D.pending = []; }
-    D.rows = rows; dsave();
-    status = "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
-  } catch(e) {
-    status = e.message === "auth" ? "Нужно войти: нажми на кружок сверху" : e.message === "Failed to fetch" ? "Не удалось связаться с Google" : "Ошибка: " + e.message;
-  } finally { syncing = false; if (again){ again = false; setTimeout(() => dSync(false), 300); } }
-  render();
-}
+function pTime(s){ const m = String(s || "").trim().match(/^(\d{1,2}):(\d{2})/); return m ? String(+m[1]).padStart(2, "0") + ":" + m[2] : ""; }
+let status = "";
 function change(r, del){
-  if (del){ D.rows = D.rows.filter(x => x.d !== r.d); D.pending.push({d:r.d, del:true}); }
-  else { D.rows = upsert([...D.rows], r); D.pending.push(r); }
-  dsave(); render(); if (tokenValid()) dSync(false); else { status = "Сохранено на устройстве, отправлю в таблицу после входа"; render(); }
+  const ex = items.find(i => i.list === "diary" && !i.deleted && pDate(i.d) === r.d);
+  if (del){ if (ex){ ex.deleted = true; touch(ex); } }
+  else {
+    const it = ex || {id:newId(), list:"diary", title:"", status:"want", now:false, poster:"", types:[], created:new Date().toISOString(), rating:0};
+    Object.assign(it, {d:r.d, up:r.up, bed:r.bed, feel:r.feel, energy:r.energy, mood:r.mood, kcal:r.kcal, p:r.p, f:r.f, c:r.c, note:r.note, bp:r.bp}); touch(it); if (!ex) items.push(it);
+  }
+  save(); render();
 }
 
 /* ---------- давление: несколько измерений в одной ячейке ---------- */
@@ -176,11 +102,10 @@ css.textContent = `
 document.head.appendChild(css);
 
 /* ---------- экран ---------- */
-const gemText = () => window.GEM_ALL || '';
 
 function render(){
   const root = q$("#diary"); if (!root) return;
-  const rows = D.rows, last = rows.slice(-30);
+  const rows = rowsOf(), last = rows.slice(-30);
   const sl = last.map(r => { const i = rows.indexOf(r); return sleepOf(i, rows); });
   const chart = (title, vals, lo, hi, color, unit, extra) => { const v = vals.filter(x => x !== null && x !== ""); const a = avg(v); const ex = extra ? extra.map(x => x === "" ? null : x) : null;
     const hv = unit === "bp" ? (() => { const e = extra.filter(x => x !== null); return a === null ? "—" : Math.round(a) + "/" + Math.round(avg(e)) + " ср."; })() : a === null ? "—" : a.toFixed(unit === "ккал" ? 0 : 1) + " ср.";
@@ -188,20 +113,14 @@ function render(){
   const bps = last.map(r => bpAvg(r.bp));
   const ins = insights(rows);
   root.innerHTML = `
-    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ Добавить день или давление</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить из таблицы" title="Обновить из таблицы">↻</button></div>
-    <div class="dst">${esc(status)}</div>
-    <details class="dgem"><summary>Gemini и таблица ▾</summary>
-      <div class="dgi"><button class="dbtn" type="button" data-a="gem">Копировать инструкцию</button><p>Текст для твоего Gem: что писать в таблицу и в каком виде. Вставь один раз в настройки бота.</p></div>
-      <div class="dgi"><button class="dbtn" type="button" data-a="paste">Вставить от бота</button><p>Если бот не смог записать в таблицу сам и выдал строку, вставь её сюда.</p></div>
-      <div class="dgi"><button class="dbtn" type="button" data-a="week">Копировать 7 дней</button><p>Последняя неделя текстом. Вставь боту в новый чат, если ему нужна история.</p></div>
-      ${D.link ? `<div class="dgi"><a class="dbtn" href="${esc(D.link)}" target="_blank" rel="noopener noreferrer">Открыть таблицу ↗</a><p>Сама Google-таблица на твоём Диске.</p></div>` : ""}
-    </details>
+    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ Добавить день или давление</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить из таблицы" title="Обновить из таблиц">↻</button>${window.DB && DB.info().link ? `<a class="dbtn" href="${esc(DB.info().link)}" target="_blank" rel="noopener noreferrer">База ↗</a>` : ""}</div>
+    <div class="dst">${esc(status || (window.DB ? DB.info().status : ""))}</div>
     ${rows.length ? `<div class="dcharts">${chart("Сон, ч", sl, 3, 11, "#7b8cff", "ч")}${chart("Самочувствие", last.map(r => r.feel), 1, 5, "#3fbf8a", "")}${chart("Энергия", last.map(r => r.energy), 1, 5, "#f2a93b", "")}${chart("Настроение", last.map(r => r.mood), 1, 5, "#e0699b", "")}${bps.some(Boolean) ? chart("Давление", bps.map(b => b ? b.s : null), 50, 180, "#e5484d", "bp", bps.map(b => b ? b.d : null)) : ""}${chart("Ккал", last.map(r => r.kcal), 0, Math.max(3000, ...last.map(r => +r.kcal || 0)), "#a779e8", "ккал")}</div>
     ${ins.length ? `<div class="dins"><b>Закономерности</b>${ins.map(t => `<p>${esc(t)}</p>`).join("")}</div>` : (rows.length < 10 ? `<div class="dins">Закономерности появятся, когда наберётся хотя бы 10 дней со сном и оценками.</div>` : "")}
     <div class="dlist">${[...rows].reverse().map(r => { const i = rows.indexOf(r), s = sleepOf(i, rows);
       return `<button class="dday" type="button" data-d="${r.d}"><div class="dd">${fmtD(r.d)} <span>${wd(r.d)}${r.up || r.bed ? " · " + (r.up || "?") + " – " + (r.bed || "?") : ""}</span></div>
       <div class="chips">${s !== null ? `<span class="dchip">сон ${s} ч</span>` : ""}${r.feel !== "" ? `<span class="dchip">самочув. ${r.feel}</span>` : ""}${r.energy !== "" ? `<span class="dchip">энергия ${r.energy}</span>` : ""}${r.mood !== "" ? `<span class="dchip">настр. ${r.mood}</span>` : ""}${bpAvg(r.bp) ? `<span class="dchip">АД ${bpAvg(r.bp).s}/${bpAvg(r.bp).d}${bpAvg(r.bp).n > 1 ? " ×" + bpAvg(r.bp).n : ""}</span>` : ""}${r.kcal !== "" ? `<span class="dchip">${Math.round(r.kcal)} ккал${r.p !== "" ? ` · Б${Math.round(r.p)} Ж${Math.round(r.f || 0)} У${Math.round(r.c || 0)}` : ""}</span>` : ""}</div>${r.note ? `<div class="nt">${esc(r.note)}</div>` : ""}</button>`; }).join("")}</div>`
-    : `<div class="dins">Пока пусто. Нажми «Инструкция для Gem», вставь её в своего бота, а в конце дня напиши ему «итог дня». Или добавь день вручную.</div>`}`;
+    : `<div class="dins">Пока пусто. Добавь день вручную или надиктуй его своему боту Gemini (инструкция в «Ещё» → Настройки).</div>`}`;
 }
 
 const row5 = (name, v) => `<div class="drow5" data-n="${name}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}" class="${+v === n ? "on" : ""}">${n}</button>`).join("")}</div>`;
@@ -234,38 +153,16 @@ function openForm(r0){
     closeOverlay(); if (r0 && r0.d !== d) change(r0, true); change(nr);
   };
 }
-function openPaste(){
-  openOverlay(`<h2>Вставить строку из Gem</h2><p style="color:var(--muted);font-size:14px;margin:0 0 8px">Формат: ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка | давление. Можно несколько строк.</p>
-    <textarea id="pT" style="min-height:140px"></textarea><div class="actions"><button class="btn sec" type="button" id="pC">Отмена</button><button class="btn" type="button" id="pOk">Добавить</button></div>`);
-  q$("#pC").onclick = closeOverlay;
-  q$("#pOk").onclick = () => {
-    const lines = q$("#pT").value.split("\n").map(x => x.trim()).filter(x => x.includes("|")); let n = 0;
-    lines.forEach(l => { const p = l.split("|").map(x => x.trim()), d = pDate(p[0]); if (!d) return;
-      change({d, up:pTime(p[1]), bed:pTime(p[2]), feel:p5(p[3]), energy:p5(p[4]), mood:p5(p[5]), kcal:pNum(p[6]), p:pNum(p[7]), f:pNum(p[8]), c:pNum(p[9]), note:(p[10] || ""), bp:(p[11] || "")}); n++; });
-    closeOverlay(); toast(n ? "Добавлено дней: " + n : "Не нашёл ни одной строки в нужном формате");
-  };
-}
-const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch(e) { toast("Не удалось скопировать"); } };
-function weekText(){
-  const rows = D.rows.slice(-7); if (!rows.length) return "Записей пока нет.";
-  return "Последние дни (ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка | давление):\n" + rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note, r.bp].join(" | ")).join("\n");
-}
 document.addEventListener("click", e => {
   const root = q$("#diary"); if (!root || !root.contains(e.target)) return;
   const a = e.target.closest("[data-a]"), d = e.target.closest("[data-d]");
-  if (d){ openForm(D.rows.find(r => r.d === d.dataset.d)); return; }
+  if (d){ openForm(rowsOf().find(r => r.d === d.dataset.d)); return; }
   if (!a) return;
   const k = a.dataset.a;
-  if (k === "add") openForm(); else if (k === "paste") openPaste();
-  else if (k === "sync"){ if (tokenValid()) dSync(false); else dSync(true); }
-  else if (k === "gem") copy(gemText(), "Инструкция скопирована, вставь её в Gem");
-  else if (k === "week") copy(weekText(), "Скопировано");
+  if (k === "add") openForm();
+  else if (k === "sync") doSync(!tokenValid());
 });
 
-window.Diary = {
-  render,
-  open(){ render(); if (tokenValid()) dSync(false); else { status = D.rows.length ? "Нужно войти: нажми на кружок сверху, чтобы обновить с Диска" : "Нужно войти в Google: нажми на кружок сверху"; render(); } },
-  sync(){ if (tokenValid()) dSync(false); }
-};
-if (typeof ui !== "undefined" && ui.list === "diary"){ render(); if (tokenValid()) dSync(false); }
+window.Diary = { render, open(){ render(); }, sync(){ render(); } };
+if (typeof ui !== "undefined" && ui.list === "diary") render();
 })();
