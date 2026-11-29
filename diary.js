@@ -3,7 +3,7 @@
    Таблицу создаёт приложение, а Gemini (Gem) дописывает в неё по строке в день. В репозитории только этот код. */
 (function(){
 const DK = "wiki-diary", SHEET = "Дневник", DRV = "drive/v3/files", MIME = "application/vnd.google-apps.spreadsheet";
-const COLS = ["Дата","Подъём","Отбой","Самочувствие","Энергия","Настроение","Ккал","Белки","Жиры","Углеводы","Заметка"];
+const COLS = ["Дата","Подъём","Отбой","Самочувствие","Энергия","Настроение","Ккал","Белки","Жиры","Углеводы","Заметка","Давление"];
 const q$ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -31,7 +31,7 @@ function parseCsv(t){
 }
 const csvCell = v => { const s = String(v ?? ""); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 function toCsv(rows){
-  return [COLS, ...rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note])].map(r => r.map(csvCell).join(",")).join("\n") + "\n";
+  return [COLS, ...rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note, r.bp])].map(r => r.map(csvCell).join(",")).join("\n") + "\n";
 }
 function pDate(s){
   s = String(s || "").trim(); let m;
@@ -55,7 +55,7 @@ function rowsFromCsv(t){
   all.slice(1).forEach(r => {
     const d = pDate(g(r, "Дата")); if (!d) return;
     byD.set(d, {d, up:pTime(g(r, "Подъём")), bed:pTime(g(r, "Отбой")), feel:p5(g(r, "Самочувствие")), energy:p5(g(r, "Энергия")), mood:p5(g(r, "Настроение")),
-      kcal:pNum(g(r, "Ккал")), p:pNum(g(r, "Белки")), f:pNum(g(r, "Жиры")), c:pNum(g(r, "Углеводы")), note:String(g(r, "Заметка")).trim()});
+      kcal:pNum(g(r, "Ккал")), p:pNum(g(r, "Белки")), f:pNum(g(r, "Жиры")), c:pNum(g(r, "Углеводы")), note:String(g(r, "Заметка")).trim(), bp:String(g(r, "Давление")).trim()});
   });
   return [...byD.values()].sort((a, b) => a.d.localeCompare(b.d));
 }
@@ -79,7 +79,7 @@ async function ensureSheet(tk){
   try { D.link = (await (await drive(`${DRV}/${id}?fields=webViewLink`, {}, tk)).json()).webViewLink || ""; dsave(); } catch(e) {}
   return id;
 }
-const readRemote = async (tk, id) => rowsFromCsv(await (await drive(`${DRV}/${id}/export?mimeType=text/csv`, {}, tk)).text());
+const readRemote = async (tk, id) => { const t = await (await drive(`${DRV}/${id}/export?mimeType=text/csv`, {}, tk)).text(); const h = (parseCsv(t)[0] || []).map(x => String(x).trim().toLowerCase()); return {rows:rowsFromCsv(t), full:h.includes("давление")}; };
 const writeRemote = (tk, id, rows) => drive(`upload/drive/v3/files/${id}?uploadType=media`, {method:"PATCH", headers:{"Content-Type":"text/csv; charset=UTF-8"}, body:toCsv(rows)}, tk);
 
 async function dSync(interactive){
@@ -89,7 +89,8 @@ async function dSync(interactive){
   try {
     const tk = await getToken(interactive);
     const id = await ensureSheet(tk);
-    let rows = await readRemote(tk, id);
+    const rr = await readRemote(tk, id); let rows = rr.rows, rewrite = !rr.full;
+    if (rewrite) await writeRemote(tk, id, rows);
     if (D.pending.length){ D.pending.forEach(p => { if (p.del) rows = rows.filter(x => x.d !== p.d); else rows = upsert(rows, p); }); await writeRemote(tk, id, rows); D.pending = []; }
     D.rows = rows; dsave();
     status = "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"});
@@ -103,6 +104,16 @@ function change(r, del){
   else { D.rows = upsert([...D.rows], r); D.pending.push(r); }
   dsave(); render(); if (tokenValid()) dSync(false); else { status = "Сохранено на устройстве, отправлю в таблицу после входа"; render(); }
 }
+
+/* ---------- давление: несколько измерений в одной ячейке ---------- */
+function bpList(s){
+  return String(s || "").split(/[;\n]+/).map(t => t.trim()).filter(Boolean).map(t => {
+    const m = t.match(/(\d{2,3})\s*[\/\\]\s*(\d{2,3})/); if (!m) return null;
+    const tt = t.match(/(\d{1,2})[:.](\d{2})(?!\s*[\/\\])/), pl = t.match(/(?:пульс|п|p|pulse)\s*[:=]?\s*(\d{2,3})/i);
+    return {t:tt ? String(+tt[1]).padStart(2, "0") + ":" + tt[2] : "", s:+m[1], d:+m[2], p:pl ? +pl[1] : null};
+  }).filter(Boolean);
+}
+const bpAvg = s => { const a = bpList(s); return a.length ? {s:Math.round(avg(a.map(x => x.s))), d:Math.round(avg(a.map(x => x.d))), n:a.length} : null; };
 
 /* ---------- расчёты ---------- */
 const tm = s => { const m = String(s || "").match(/^(\d{2}):(\d{2})$/); return m ? +m[1] * 60 + +m[2] : null; };
@@ -124,7 +135,8 @@ function insights(rows){
   if (L.length >= 3 && E.length >= 3) out.push(`Если отбой после часа ночи, на следующий день в среднем ${avg(L).toFixed(1)}, иначе ${avg(E).toFixed(1)}.`);
   return out;
 }
-function spark(vals, lo, hi, color){
+function spark(vals, lo, hi, color, extra){
+  if (extra) return `<div style="position:relative">${spark(vals, lo, hi, color)}<div style="position:absolute;inset:0">${spark(extra, lo, hi, "#e0699b")}</div></div>`;
   const W = 300, H = 56, n = vals.length; if (!n) return "";
   const x = i => n === 1 ? W / 2 : 6 + i * (W - 12) / (n - 1), y = v => H - 6 - (v - lo) / (hi - lo || 1) * (H - 12);
   let d = "", pen = false, dots = "";
@@ -159,7 +171,7 @@ css.textContent = `
 document.head.appendChild(css);
 
 /* ---------- экран ---------- */
-const GEM = `Ты ведёшь мой дневник дня. На моём Google Диске, в папке wikivazr, есть Google-таблица «Дневник». Колонки по порядку: Дата | Подъём | Отбой | Самочувствие | Энергия | Настроение | Ккал | Белки | Жиры | Углеводы | Заметка. Одна строка = один день.
+const GEM = `Ты ведёшь мой дневник дня. На моём Google Диске, в папке wikivazr, есть Google-таблица «Дневник». Колонки по порядку: Дата | Подъём | Отбой | Самочувствие | Энергия | Настроение | Ккал | Белки | Жиры | Углеводы | Заметка | Давление. Одна строка = один день.
 
 Правила:
 - Ничего не удаляй и не переименовывай. Первую строку с заголовками не трогай. Чужие дни не меняй.
@@ -168,64 +180,76 @@ const GEM = `Ты ведёшь мой дневник дня. На моём Googl
 - Самочувствие, Энергия, Настроение — целые числа от 1 до 5.
 - Ккал, Белки, Жиры, Углеводы — итог за день из твоих подсчётов еды, только числа без единиц.
 - Заметка — одна короткая фраза.
+- Давление я мерю в случайное время несколько раз за день и могу сказать об этом в любой момент, не только в «итоге дня». Каждое измерение — это текст «ЧЧ:ММ верхнее/нижнее пульс N», например «08:30 125/80 пульс 72». Если время не назвал, поставь текущее. Измерения за день лежат в ОДНОЙ ячейке «Давление» строки за сегодня через «; », например: 08:30 125/80 пульс 72; 14:10 130/85 пульс 80. Новое измерение ДОБАВЛЯЙ в конец ячейки, старые не стирай и не меняй. Если строки за сегодня ещё нет, создай её только с датой и этим измерением.
 - Чего я не говорил — оставь пустым, не выдумывай.
 - После записи ответь одной строкой, что внёс. Если записать в таблицу не вышло, не повторяй попытки: выведи строку для вставки в приложение в таком виде:
-ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка`;
+ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка | давление`;
 
 function render(){
   const root = q$("#diary"); if (!root) return;
   const rows = D.rows, last = rows.slice(-30);
   const sl = last.map(r => { const i = rows.indexOf(r); return sleepOf(i, rows); });
-  const chart = (title, vals, lo, hi, color, unit) => { const v = vals.filter(x => x !== null && x !== ""); const a = avg(v); return `<div class="dch"><div class="h"><span>${title}</span><b>${a === null ? "—" : a.toFixed(unit === "ккал" ? 0 : 1)} ${a === null ? "" : "ср."}</b></div>${spark(vals.map(x => x === "" ? null : x), lo, hi, color)}</div>`; };
+  const chart = (title, vals, lo, hi, color, unit, extra) => { const v = vals.filter(x => x !== null && x !== ""); const a = avg(v); const ex = extra ? extra.map(x => x === "" ? null : x) : null;
+    const hv = unit === "bp" ? (() => { const e = extra.filter(x => x !== null); return a === null ? "—" : Math.round(a) + "/" + Math.round(avg(e)) + " ср."; })() : a === null ? "—" : a.toFixed(unit === "ккал" ? 0 : 1) + " ср.";
+    return `<div class="dch"><div class="h"><span>${title}</span><b>${hv}</b></div>${spark(vals.map(x => x === "" ? null : x), lo, hi, color, ex)}</div>`; };
+  const bps = last.map(r => bpAvg(r.bp));
   const ins = insights(rows);
   root.innerHTML = `
     <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ День</button><button class="dbtn" type="button" data-a="paste">Вставить из Gem</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить">↻</button>${D.link ? `<a class="dbtn" href="${esc(D.link)}" target="_blank" rel="noopener noreferrer">Таблица ↗</a>` : ""}<button class="dbtn" type="button" data-a="gem">Инструкция для Gem</button><button class="dbtn" type="button" data-a="week">7 дней → буфер</button></div>
     <div class="dst">${esc(status)}</div>
-    ${rows.length ? `<div class="dcharts">${chart("Сон, ч", sl, 3, 11, "#7b8cff", "ч")}${chart("Самочувствие", last.map(r => r.feel), 1, 5, "#3fbf8a", "")}${chart("Энергия", last.map(r => r.energy), 1, 5, "#f2a93b", "")}${chart("Настроение", last.map(r => r.mood), 1, 5, "#e0699b", "")}${chart("Ккал", last.map(r => r.kcal), 0, Math.max(3000, ...last.map(r => +r.kcal || 0)), "#a779e8", "ккал")}</div>
+    ${rows.length ? `<div class="dcharts">${chart("Сон, ч", sl, 3, 11, "#7b8cff", "ч")}${chart("Самочувствие", last.map(r => r.feel), 1, 5, "#3fbf8a", "")}${chart("Энергия", last.map(r => r.energy), 1, 5, "#f2a93b", "")}${chart("Настроение", last.map(r => r.mood), 1, 5, "#e0699b", "")}${bps.some(Boolean) ? chart("Давление", bps.map(b => b ? b.s : null), 50, 180, "#e5484d", "bp", bps.map(b => b ? b.d : null)) : ""}${chart("Ккал", last.map(r => r.kcal), 0, Math.max(3000, ...last.map(r => +r.kcal || 0)), "#a779e8", "ккал")}</div>
     ${ins.length ? `<div class="dins"><b>Закономерности</b>${ins.map(t => `<p>${esc(t)}</p>`).join("")}</div>` : (rows.length < 10 ? `<div class="dins">Закономерности появятся, когда наберётся хотя бы 10 дней со сном и оценками.</div>` : "")}
     <div class="dlist">${[...rows].reverse().map(r => { const i = rows.indexOf(r), s = sleepOf(i, rows);
       return `<button class="dday" type="button" data-d="${r.d}"><div class="dd">${fmtD(r.d)} <span>${wd(r.d)}${r.up || r.bed ? " · " + (r.up || "?") + " – " + (r.bed || "?") : ""}</span></div>
-      <div class="chips">${s !== null ? `<span class="dchip">сон ${s} ч</span>` : ""}${r.feel !== "" ? `<span class="dchip">самочув. ${r.feel}</span>` : ""}${r.energy !== "" ? `<span class="dchip">энергия ${r.energy}</span>` : ""}${r.mood !== "" ? `<span class="dchip">настр. ${r.mood}</span>` : ""}${r.kcal !== "" ? `<span class="dchip">${Math.round(r.kcal)} ккал${r.p !== "" ? ` · Б${Math.round(r.p)} Ж${Math.round(r.f || 0)} У${Math.round(r.c || 0)}` : ""}</span>` : ""}</div>${r.note ? `<div class="nt">${esc(r.note)}</div>` : ""}</button>`; }).join("")}</div>`
+      <div class="chips">${s !== null ? `<span class="dchip">сон ${s} ч</span>` : ""}${r.feel !== "" ? `<span class="dchip">самочув. ${r.feel}</span>` : ""}${r.energy !== "" ? `<span class="dchip">энергия ${r.energy}</span>` : ""}${r.mood !== "" ? `<span class="dchip">настр. ${r.mood}</span>` : ""}${bpAvg(r.bp) ? `<span class="dchip">АД ${bpAvg(r.bp).s}/${bpAvg(r.bp).d}${bpAvg(r.bp).n > 1 ? " ×" + bpAvg(r.bp).n : ""}</span>` : ""}${r.kcal !== "" ? `<span class="dchip">${Math.round(r.kcal)} ккал${r.p !== "" ? ` · Б${Math.round(r.p)} Ж${Math.round(r.f || 0)} У${Math.round(r.c || 0)}` : ""}</span>` : ""}</div>${r.note ? `<div class="nt">${esc(r.note)}</div>` : ""}</button>`; }).join("")}</div>`
     : `<div class="dins">Пока пусто. Нажми «Инструкция для Gem», вставь её в своего бота, а в конце дня напиши ему «итог дня». Или добавь день вручную.</div>`}`;
 }
 
 const row5 = (name, v) => `<div class="drow5" data-n="${name}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}" class="${+v === n ? "on" : ""}">${n}</button>`).join("")}</div>`;
 function openForm(r0){
-  const r = {d:today(), up:"", bed:"", feel:"", energy:"", mood:"", kcal:"", p:"", f:"", c:"", note:"", ...(r0 || {})}, isNew = !r0;
+  const r = {d:today(), up:"", bed:"", feel:"", energy:"", mood:"", kcal:"", p:"", f:"", c:"", note:"", bp:"", ...(r0 || {})}, isNew = !r0;
   openOverlay(`<h2>${isNew ? "Новый день" : "День " + fmtD(r.d)}</h2>
     <div class="dgrid"><div><label for="fD">Дата</label><input id="fD" type="date" value="${r.d}"></div><div></div>
     <div><label for="fUp">Подъём</label><input id="fUp" type="time" value="${r.up}"></div><div><label for="fBed">Отбой (вечером)</label><input id="fBed" type="time" value="${r.bed}"></div></div>
     <div><label>Самочувствие</label>${row5("feel", r.feel)}</div><div><label>Энергия</label>${row5("energy", r.energy)}</div><div><label>Настроение</label>${row5("mood", r.mood)}</div>
     <div class="dgrid"><div><label for="fK">Ккал</label><input id="fK" inputmode="decimal" value="${r.kcal}"></div><div><label for="fP">Белки</label><input id="fP" inputmode="decimal" value="${r.p}"></div>
     <div><label for="fF">Жиры</label><input id="fF" inputmode="decimal" value="${r.f}"></div><div><label for="fC">Углеводы</label><input id="fC" inputmode="decimal" value="${r.c}"></div></div>
+    <div><label for="fBP">Давление (измерения через «;»)</label><textarea id="fBP" style="min-height:70px" placeholder="08:30 125/80 пульс 72; 14:10 130/85 пульс 80">${esc(r.bp)}</textarea>
+    <div class="dgrid" style="grid-template-columns:1fr 1fr 1fr auto;align-items:end;margin-top:6px"><div><label for="bS">Верх.</label><input id="bS" inputmode="numeric"></div><div><label for="bD">Нижн.</label><input id="bD" inputmode="numeric"></div><div><label for="bPl">Пульс</label><input id="bPl" inputmode="numeric"></div><button class="btn sec small" type="button" id="bAdd">+ Измерение</button></div></div>
     <div><label for="fN">Заметка</label><textarea id="fN">${esc(r.note)}</textarea></div>
     <div class="actions">${isNew ? "" : `<button class="btn del" type="button" id="fDel">Удалить</button>`}<button class="btn sec" type="button" id="fCancel">Отмена</button><button class="btn" type="button" id="fSave">Сохранить</button></div>`);
   const vals = {feel:r.feel, energy:r.energy, mood:r.mood};
   const sh = q$("#sheet");
   sh.onclick = e => { const b = e.target.closest(".drow5 button"); if (!b) return; const n = b.parentElement.dataset.n, v = +b.dataset.v; vals[n] = vals[n] === v ? "" : v; [...b.parentElement.children].forEach(x => x.classList.toggle("on", +x.dataset.v === vals[n])); };
+  q$("#bAdd").onclick = () => {
+    const sy = pNum(q$("#bS").value), di = pNum(q$("#bD").value); if (sy === "" || di === ""){ toast("Впиши верхнее и нижнее"); return; }
+    const pl = pNum(q$("#bPl").value), now = new Date(), tt = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    const t = q$("#fBP"); t.value = (t.value.trim() ? t.value.trim().replace(/;?$/, ";") + " " : "") + `${tt} ${sy}/${di}${pl !== "" ? " пульс " + pl : ""}`;
+    q$("#bS").value = q$("#bD").value = q$("#bPl").value = "";
+  };
   q$("#fCancel").onclick = closeOverlay;
   if (q$("#fDel")) q$("#fDel").onclick = () => { if (confirm("Удалить этот день?")){ closeOverlay(); change(r, true); } };
   q$("#fSave").onclick = () => {
     const n = id => pNum(q$(id).value), d = q$("#fD").value || today();
-    const nr = {d, up:q$("#fUp").value, bed:q$("#fBed").value, feel:vals.feel, energy:vals.energy, mood:vals.mood, kcal:n("#fK"), p:n("#fP"), f:n("#fF"), c:n("#fC"), note:q$("#fN").value.trim()};
+    const nr = {d, up:q$("#fUp").value, bed:q$("#fBed").value, feel:vals.feel, energy:vals.energy, mood:vals.mood, kcal:n("#fK"), p:n("#fP"), f:n("#fF"), c:n("#fC"), note:q$("#fN").value.trim(), bp:q$("#fBP").value.trim()};
     closeOverlay(); if (r0 && r0.d !== d) change(r0, true); change(nr);
   };
 }
 function openPaste(){
-  openOverlay(`<h2>Вставить строку из Gem</h2><p style="color:var(--muted);font-size:14px;margin:0 0 8px">Формат: ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка. Можно несколько строк.</p>
+  openOverlay(`<h2>Вставить строку из Gem</h2><p style="color:var(--muted);font-size:14px;margin:0 0 8px">Формат: ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка | давление. Можно несколько строк.</p>
     <textarea id="pT" style="min-height:140px"></textarea><div class="actions"><button class="btn sec" type="button" id="pC">Отмена</button><button class="btn" type="button" id="pOk">Добавить</button></div>`);
   q$("#pC").onclick = closeOverlay;
   q$("#pOk").onclick = () => {
     const lines = q$("#pT").value.split("\n").map(x => x.trim()).filter(x => x.includes("|")); let n = 0;
     lines.forEach(l => { const p = l.split("|").map(x => x.trim()), d = pDate(p[0]); if (!d) return;
-      change({d, up:pTime(p[1]), bed:pTime(p[2]), feel:p5(p[3]), energy:p5(p[4]), mood:p5(p[5]), kcal:pNum(p[6]), p:pNum(p[7]), f:pNum(p[8]), c:pNum(p[9]), note:(p[10] || "")}); n++; });
+      change({d, up:pTime(p[1]), bed:pTime(p[2]), feel:p5(p[3]), energy:p5(p[4]), mood:p5(p[5]), kcal:pNum(p[6]), p:pNum(p[7]), f:pNum(p[8]), c:pNum(p[9]), note:(p[10] || ""), bp:(p[11] || "")}); n++; });
     closeOverlay(); toast(n ? "Добавлено дней: " + n : "Не нашёл ни одной строки в нужном формате");
   };
 }
 const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch(e) { toast("Не удалось скопировать"); } };
 function weekText(){
   const rows = D.rows.slice(-7); if (!rows.length) return "Записей пока нет.";
-  return "Последние дни (ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка):\n" + rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note].join(" | ")).join("\n");
+  return "Последние дни (ГГГГ-ММ-ДД | подъём | отбой | самочувствие | энергия | настроение | ккал | Б | Ж | У | заметка | давление):\n" + rows.map(r => [r.d, r.up, r.bed, r.feel, r.energy, r.mood, r.kcal, r.p, r.f, r.c, r.note, r.bp].join(" | ")).join("\n");
 }
 document.addEventListener("click", e => {
   const root = q$("#diary"); if (!root || !root.contains(e.target)) return;
