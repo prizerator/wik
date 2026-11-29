@@ -130,7 +130,7 @@ header.searching h1{display:none}
 .acts{display:flex;gap:6px;flex-wrap:wrap}
 .act{border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:9px;padding:5px 10px;font-size:13.5px;font-weight:600}
 .act.on{background:var(--want);border-color:var(--want);color:var(--surface)}
-.act.ok{border-color:var(--done);color:var(--done)}
+.act.ok{border:1.5px solid var(--done);color:var(--muted);background:transparent}
 .empty{color:var(--muted);text-align:center;padding:36px 12px;font-size:14px}
 .ghost{position:fixed;left:0;top:0;z-index:30;pointer-events:none;box-shadow:0 12px 30px rgba(0,0,0,.28)}
 .drop{outline:2px dashed var(--accent);outline-offset:2px}
@@ -179,6 +179,9 @@ header.searching h1{display:none}
 .list.tl .poster{inset:0;width:auto;-webkit-mask-image:none;mask-image:none;clip-path:none;background-position:center}
 .list.tl .card.has-poster::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,25,.55),rgba(10,8,25,.82))}
 .list.tl .card.has-poster .cbody,.list.tl .card.has-poster .ct,.list.tl .card.has-poster .cn{color:#fff}
+.iconb{padding:8px 10px;display:inline-flex;align-items:center}
+.iconb.spin svg{animation:spinr 1s linear infinite}
+@keyframes spinr{to{transform:rotate(360deg)}}
 .favbtn{border:0;border-radius:999px;padding:8px 14px;background:var(--surface);color:var(--muted);font-size:15px;font-weight:600;box-shadow:inset 0 0 0 1px var(--line);display:inline-flex;align-items:center;gap:6px;margin-left:10px;vertical-align:middle;transition:background-color .2s,color .2s,box-shadow .2s,transform .12s}
 .favbtn:active{transform:scale(.94)}
 .favbtn[aria-pressed="true"]{background:#ffe3ec;color:#d6245f;box-shadow:inset 0 0 0 2px #f06a96}
@@ -202,7 +205,7 @@ header.searching h1{display:none}
 .sideacts{display:flex;gap:6px;padding:8px;flex:none;position:relative;z-index:1}
 .sq{width:64px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:600;padding:6px 2px;line-height:1.1}
 .sq b{font-size:20px;line-height:1;font-weight:600}
-.sq.ok{color:var(--done);border-color:var(--done)}
+.sq.ok{border-color:var(--done)}
 .sq:hover{background:var(--surface)}
 @media (max-width:700px){header.searching #sortBtn{display:none}}
 @media (pointer:coarse){
@@ -272,12 +275,12 @@ const FILE_NAME = "wiki-data.json";
 const ST_WANT = {id:"want", c:"var(--want)", bg:"var(--want-bg)"}, ST_DONE = {id:"done", c:"var(--done)", bg:"var(--done-bg)"};
 const LISTS = [
   {id:"media", name:"Смотреть", st:[{...ST_WANT, label:"Посмотреть"}, {...ST_DONE, label:"Посмотрено"}], types:true, poster:true, rating:true,
-    now:"Сейчас смотрю / читаю", nowBadge:"сейчас", doneBtn:"✓ Готово", ph:"Добавить…", empty:"Пока пусто. Добавь запись внизу или открой «Ещё» → импорт из Notion"},
+    now:"Сейчас смотрю / читаю", nowBadge:"сейчас", doneBtn:"Готово", ph:"Добавить…", empty:"Пока пусто. Добавь запись внизу или открой «Ещё» → импорт из Notion"},
   {id:"plans", name:"Затеи", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Сделано"}], due:true,
-    now:"Делаю сейчас", nowBadge:"делаю", doneBtn:"✓ Сделано", ph:"Что хочу сделать…", empty:"Пока пусто. Запиши, что хочешь сделать"},
+    now:"Делаю сейчас", nowBadge:"делаю", doneBtn:"Сделано", ph:"Что хочу сделать…", empty:"Пока пусто. Запиши, что хочешь сделать"},
   {id:"notes", name:"Мысли", st:[{id:"want", label:"Мысли", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, ph:"Новая мысль…", empty:"Пока пусто. Запиши первую мысль"},
   {id:"wishes", name:"Хотелки", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Куплено"}], poster:true, price:true, link:true, side:true,
-    doneBtn:"✓ Куплено", ph:"Что хочу купить…", empty:"Пока пусто. Запиши, что хочешь"},
+    doneBtn:"Куплено", ph:"Что хочу купить…", empty:"Пока пусто. Запиши, что хочешь"},
   {id:"recipes", name:"Рецепты", st:[{id:"want", label:"Рецепты", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, poster:true, recipe:true, okRate:true, ph:"Новый рецепт…", empty:"Пока пусто. Запиши первый рецепт"},
   {id:"receipts", name:"Чеки", view:"receipts", st:[{id:"want", label:"Чеки", c:"var(--accent)", bg:"var(--bg)"}], ph:"Поиск: что куплено, магазин, дата…", empty:""},
   {id:"health", name:"Здоровье", view:"health", st:[{id:"want", label:"Здоровье", c:"var(--accent)", bg:"var(--bg)"}], ph:"Поиск: название, показатель, клиника…", empty:""}
@@ -610,7 +613,7 @@ function render(){
 /* ---------- actions ---------- */
 function markDone(it){ it.status = "done"; it.now = false; touch(it); }
 function afterDone(it){ if (L().rating) openRate(it.id); else toast("Готово"); }
-function backToWant(it){ it.status = "want"; it.rating = 0; it.fav = false; touch(it); }
+function backToWant(it){ it.status = "want"; touch(it); }
 
 function openOverlay(html){ const sh = $("#sheet"); sh.classList.remove("full"); sh.innerHTML = '<div class="grab" id="grab" title="Потяни вверх, чтобы развернуть"></div>' + html; $("#overlay").classList.add("open"); }
 function closeOverlay(){ $("#overlay").classList.remove("open"); $("#sheet").classList.remove("full"); $("#sheet").innerHTML = ""; render(); }
@@ -619,9 +622,9 @@ function openRate(id){
   const it = items.find(x => x.id === id); if (!it) return;
   openOverlay(`
     <h2>Посмотрено: ${esc(it.title)}</h2>
-    <div><label>Поставь оценку</label><div class="rrow"><div class="starpick">${[1,2,3,4,5].map(n => `<button type="button" data-r="${n}" aria-label="${n}">★</button>`).join("")}</div><button class="favbtn" type="button" id="rFav" aria-pressed="false">♥ Избранное</button></div></div>
+    <div><label>Поставь оценку</label><div class="rrow"><div class="starpick">${[1,2,3,4,5].map(n => `<button type="button" data-r="${n}" aria-label="${n}">★</button>`).join("")}</div><button class="favbtn" type="button" id="rFav" aria-pressed="${!!it.fav}">♥ Избранное</button></div></div>
     <div class="actions"><button class="btn sec" type="button" id="rSkip">Без оценки</button></div>`);
-  let fav = false;
+  let fav = !!it.fav;
   $("#sheet").onclick = e => {
     if (e.target.closest("#rFav")){ fav = !fav; $("#rFav").setAttribute("aria-pressed", fav); return; }
     const r = e.target.closest("[data-r]"); if (r){ it.rating = +r.dataset.r; it.fav = fav; touch(it); save(); closeOverlay(); } };
@@ -792,15 +795,16 @@ function openEdit(id){
       ${c.poster ? `<div><label>${c.id==="media" ? "Постер" : "Картинка"}</label><div class="posterrow"><div class="thumb"${d.poster ? ` style="background-image:url('${cssUrl(d.poster)}')"` : ""}></div>
         <button class="btn sec small" type="button" id="ePick">${d.poster ? "Сменить" : "Добавить из галереи"}</button>
         ${d.poster ? `<button class="btn sec small" type="button" id="ePosterDel">Убрать</button>` : ""}
+        ${c.id === "media" || c.recipe ? `<button class="btn sec small iconb${d.loading ? " spin" : ""}" type="button" data-find="1" title="${c.recipe ? "Найти картинку в интернете" : "Найти постер в интернете"}" aria-label="Найти в интернете"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><ellipse cx="12" cy="12" rx="4" ry="9.2"/><path d="M3 12h18M4.6 7.2h14.8M4.6 16.8h14.8"/></svg></button>` : ""}
         <input id="eFile" type="file" accept="image/*" hidden></div>
-        ${c.id === "media" || c.recipe ? `<div style="margin-top:8px"><button class="btn sec small" type="button" data-find="1">${d.loading ? "Ищу…" : c.recipe ? "Найти картинку по названию" : "Найти постер"}</button></div>` : ""}
+
         ${d.opts ? (d.opts.length ? `<div class="pgrid">${d.opts.map((o, k) => `<button type="button" class="pcell" data-pu="${k}" aria-label="${esc(o.label)}" title="${esc(o.label)}" style="background-image:url('${cssUrl(o.url)}')"></button>`).join("")}</div>${c.recipe && d.all && d.all.length > 12 ? `<div style="margin-top:8px"><button class="btn sec small" type="button" data-more="1">Показать другие картинки</button></div>` : ""}<p>Нажми на картинку, чтобы выбрать</p>` : `<p>Ничего не нашлось. Можно добавить из галереи.</p>`) : ""}</div>` : ""}
       <div class="actions"><button class="btn del" type="button" id="eDel">Удалить</button><button class="btn sec" type="button" id="eCancel">Отмена</button><button class="btn" type="button" id="eSave">Сохранить</button></div>`);
     $("#sheet").onclick = e => {
       const t = e.target.closest("[data-t]"), s = e.target.closest("[data-s]"), r = e.target.closest("[data-r]"),
             n = e.target.closest("[data-now]"), o = e.target.closest("[data-other]"), pu = e.target.closest("[data-pu]"), fd = e.target.closest("[data-find]"), xb = e.target.closest("[data-x]"), fv = e.target.closest("[data-fav]"), mo = e.target.closest("[data-more]");
       if (t){ sync(); const v = t.dataset.t; d.types = d.types.includes(v) ? d.types.filter(x => x !== v) : [...d.types, v]; paint(); }
-      else if (s){ sync(); d.status = s.dataset.s; if (d.status !== "done"){ d.rating = 0; d.fav = false; } if (d.status === "done") d.now = false; paint(); }
+      else if (s){ sync(); d.status = s.dataset.s;  if (d.status === "done") d.now = false; paint(); }
       else if (r){ sync(); const k = +r.dataset.r; d.rating = d.rating === k ? 0 : k; paint(); }
       else if (n){ sync(); d.now = !d.now; paint(); }
       else if (pu){ sync(); d.poster = d.opts[+pu.dataset.pu].url; d.opts = null; paint(); }
@@ -828,7 +832,7 @@ function openEdit(id){
     $("#eSave").onclick = () => {
       sync();
       if (!d.title.trim()){ $("#eTitle").focus(); return; }
-      Object.assign(it, {title:d.title.trim(), note:d.note.trim(), types:d.types, status:d.status, now:c.now && d.status==="want" ? !!d.now : false, fav:c.rating && d.status==="done" ? !!d.fav : false, rating:c.okRate ? (d.rating || 0) : c.rating && d.status==="done" ? d.rating : 0, poster:d.poster || "", due:c.due ? (d.due || "") : "", ing:c.recipe ? (d.ing || "").trim() : undefined, price:c.price ? (d.price || "").trim() : "", link:c.link ? (d.link || "").trim() : ""});
+      Object.assign(it, {title:d.title.trim(), note:d.note.trim(), types:d.types, status:d.status, now:c.now && d.status==="want" ? !!d.now : false, fav:c.rating ? !!d.fav : false, rating:c.okRate || c.rating ? (d.rating || 0) : 0, poster:d.poster || "", due:c.due ? (d.due || "") : "", ing:c.recipe ? (d.ing || "").trim() : undefined, price:c.price ? (d.price || "").trim() : "", link:c.link ? (d.link || "").trim() : ""});
       touch(it); save(); closeOverlay();
     };
     const del = $("#eDel");
@@ -878,7 +882,7 @@ function importCSV(text){
     const have = byTitle.get(title.toLowerCase());
     if (have){
       // запись уже есть: обновляю статус и дату из файла, остальное (постер, оценка, правки) не трогаю
-      if (iS >= 0){ have.status = done ? "done" : "want"; have.now = doing; if (!done){ have.rating = 0; have.fav = false; } }
+      if (iS >= 0){ have.status = done ? "done" : "want"; have.now = doing; }
       if (created) have.created = created;
       if (types.length && !(have.types || []).length) have.types = types;
       if (note && !have.note) have.note = note;
