@@ -8,7 +8,7 @@ let S = {sheets:{}, folder:"", pId:"", base:{}, pos:{}, status:"", migrated:fals
 try { const v = JSON.parse(localStorage.getItem(SK)); if (v) S = {sheets:v.sheets || {}, folder:v.folder || "", pId:v.pId || "", base:v.base || {}, pos:v.pos || {}, status:v.status || "", migrated:!!v.migrated, legacyDone:!!v.legacyDone}; } catch(e) {}
 const ssave = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch(e) {} };
 const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
-let busy = false, again = false;
+let busy = false, again = false, bad = [];
 
 /* ---------- разбор значений ---------- */
 function parseCsv(t){
@@ -217,6 +217,8 @@ async function syncSec(tk, c){
     const out = final.map(it => rowOf(it, fItem(it), c));
     await drive(`upload/drive/v3/files/${fileId}?uploadType=media`, {method:"PATCH", headers:{"Content-Type":"text/csv; charset=UTF-8"}, body:toCsv([cols, ...out, ...raw.map(r => re(r, idx)), ...extra])}, tk);
     if (extra.length) again = true;
+    const back = (await readCsv(tk, fileId)).slice(1).filter(r => r.some(v => String(v).trim())).length; // проверяем, что таблица действительно приняла строки
+    if (back < out.length + raw.length + extra.length) bad.push(`«${TN(c)}»: записано ${back} из ${out.length + raw.length + extra.length}`);
   }
   final.forEach(it => { S.base[it.id] = sigOf(fItem(it)); });
   mine.filter(i => i.deleted).forEach(i => { delete S.base[i.id]; });
@@ -250,10 +252,12 @@ async function sync(tk){
       items = mergeItems(items, remote);
     }
     if (!S.legacyDone){ await absorbLegacy(tk); S.legacyDone = true; ssave(); }
+    bad = [];
     for (const c of SECS()) await syncSec(tk, c);
     await postersSync(tk, items.filter(i => !i.deleted && SECS().some(c => c.id === i.list)));
     persist(); S.migrated = true;
     try { const bx = await findOldest(`mimeType='${MIME}' and name='Входящие' and '${await folderOf(tk)}' in parents and trashed=false`, tk); if (bx) await trashFile(tk, bx); } catch(e) {}
+    if (bad.length){ S.status = "Таблица не приняла данные: " + bad.join("; "); ssave(); throw new Error(S.status); }
     S.status = "Синхронизировано в " + new Date().toLocaleTimeString("ru-RU", {hour:"2-digit", minute:"2-digit"}); ssave();
   } finally { busy = false; if (again){ again = false; setTimeout(() => { if (typeof doSync === "function") doSync(false); }, 800); } }
 }
