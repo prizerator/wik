@@ -82,7 +82,7 @@ css.textContent = `
 .dcharts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
 .dch{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .dch .h{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--muted)}.dch .h b{color:var(--ink);white-space:nowrap}.dch .h span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dins{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 12px;font-size:14px;line-height:1.4}
+.dins{padding:0 2px;margin:0 0 12px;font-size:13.5px;line-height:1.45;color:var(--muted)}
 .dins p{margin:4px 0}
 .dlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .dday{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:6px;text-align:left;color:var(--ink);font:inherit}
