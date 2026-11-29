@@ -147,7 +147,7 @@ header.searching h1{display:none}
 .sheet h2{margin:0;font-size:17px;overflow-wrap:anywhere}
 .sheet h3{margin:6px 0 0;font-size:14px;color:var(--muted);font-weight:600;text-transform:none}
 .sheet label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
-.sheet input[type=text],.sheet input[type=date],.sheet textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.sheet input:not([type=checkbox]):not([type=file]):not([type=radio]):not([type=range]),.sheet textarea{width:100%;box-sizing:border-box;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 .sheet textarea{min-height:76px;resize:vertical}
 .sheet p{margin:0;font-size:13.5px;color:var(--muted)}
 .row{display:flex;flex-wrap:wrap;gap:6px}
@@ -170,7 +170,7 @@ header.searching h1{display:none}
 .status{font-size:13.5px;padding:8px 10px;border-radius:10px;background:var(--bg);overflow-wrap:anywhere}
 .tag.lst{background:var(--grad);color:#fff}
 .colhead.show{display:flex}
-.list.tl{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-rows:200px;align-content:start;gap:12px;overflow-y:auto}
+.list.tl{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));grid-auto-rows:190px;align-content:start;gap:12px;overflow-y:auto}
 .list.tl .card{height:100%;min-height:0;flex-direction:column}
 .list.tl .cbody{overflow:hidden;min-height:0}
 .list.tl .cn{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}
@@ -203,7 +203,7 @@ header.searching h1{display:none}
 .card.side .poster{right:150px}
 .card.side .cbody{min-width:0}
 .sideacts{display:flex;gap:6px;padding:8px;flex:none;position:relative;z-index:1}
-.sq{width:64px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:600;padding:6px 2px;line-height:1.1}
+.sq{width:64px;height:64px;align-self:center;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:600;padding:6px 2px;line-height:1.1}
 .sq b{font-size:20px;line-height:1;font-weight:600}
 .sq.ok{border-color:var(--done)}
 .sq:hover{background:var(--surface)}
@@ -783,7 +783,7 @@ function openEdit(id){
     openOverlay(`
       <h2>Запись</h2>
       <div><label for="eTitle">Название</label><input id="eTitle" type="text" value="${esc(d.title)}"></div>
-      ${c.recipe ? `<div><div class="lblrow"><label for="eIng">Ингредиенты (по одному в строке)</label><button class="xbtn" type="button" data-x="ing">${d.ingOpen ? "свернуть ▴" : "развернуть ▾"}</button></div><textarea id="eIng" style="min-height:${d.ingOpen ? 340 : 110}px" placeholder="2 яйца&#10;200 г муки&#10;молоко">${esc(d.ing || "")}</textarea></div>` : ""}
+      ${c.recipe ? `<div><div class="lblrow"><label for="eIng">Ингредиенты</label><button class="xbtn" type="button" data-x="ing">${d.ingOpen ? "свернуть ▴" : "развернуть ▾"}</button></div><textarea id="eIng" style="min-height:${d.ingOpen ? 340 : 110}px" placeholder="По одному в строке:&#10;2 яйца&#10;200 г муки&#10;молоко">${esc(d.ing || "")}</textarea></div>` : ""}
       <div>${c.recipe ? `<div class="lblrow"><label for="eNote">Как готовить</label><button class="xbtn" type="button" data-x="note">${d.noteOpen ? "свернуть ▴" : "развернуть ▾"}</button></div>` : `<label for="eNote">${c.long ? "Текст" : "Заметка"}</label>`}<textarea id="eNote"${c.long ? ` style="min-height:${c.recipe && d.noteOpen ? 420 : c.recipe ? 130 : 200}px"` : ""}>${esc(d.note)}</textarea></div>
       ${c.due ? `<div><label for="eDue">Срок (необязательно)</label><input id="eDue" type="date" value="${esc(d.due || "")}"></div>` : ""}
       ${c.price ? `<div><label for="ePrice">Цена (необязательно)</label><input id="ePrice" type="text" value="${esc(d.price || "")}" placeholder="например 1500 zł"></div>` : ""}
