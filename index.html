@@ -253,6 +253,7 @@ header.searching h1{display:none}
   <main id="board"></main>
   <div id="health" hidden></div>
   <div id="receipts" hidden></div>
+  <div id="diary" hidden></div>
   <form id="addbar" autocomplete="off">
     <select id="addType" aria-label="Тип"></select>
     <input id="addText" type="text" placeholder="Добавить…" enterkeyhint="done">
@@ -282,6 +283,7 @@ const LISTS = [
   {id:"wishes", name:"Хотелки", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Куплено"}], poster:true, price:true, link:true, side:true,
     doneBtn:"Куплено", ph:"Что хочу купить…", empty:"Пока пусто. Запиши, что хочешь"},
   {id:"recipes", name:"Рецепты", st:[{id:"want", label:"Рецепты", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, poster:true, recipe:true, okRate:true, ph:"Новый рецепт…", empty:"Пока пусто. Запиши первый рецепт"},
+  {id:"diary", name:"Дневник", view:"diary", st:[{id:"want", label:"Дневник", c:"var(--accent)", bg:"var(--bg)"}], ph:"", empty:""},
   {id:"receipts", name:"Чеки", view:"receipts", st:[{id:"want", label:"Чеки", c:"var(--accent)", bg:"var(--bg)"}], ph:"Поиск: что куплено, магазин, дата…", empty:""},
   {id:"health", name:"Здоровье", view:"health", st:[{id:"want", label:"Здоровье", c:"var(--accent)", bg:"var(--bg)"}], ph:"Поиск: название, показатель, клиника…", empty:""}
 ];
@@ -563,10 +565,10 @@ function applyTheme(){
 schemeDark.addEventListener && schemeDark.addEventListener("change", () => { themeBase = null; applyTheme(); });
 function vt(fn){ if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches){ try { document.startViewTransition(fn); return; } catch(e) {} } fn(); }
 function enter(el){ if (!el) return; el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter"); clearTimeout(el._en); el._en = setTimeout(() => el.classList.remove("enter"), 900); }
-const VIEWS = {health:{obj:"Health", file:"health.js", name:"Здоровье"}, receipts:{obj:"Receipts", file:"receipts.js", name:"Чеки"}};
+const VIEWS = {health:{obj:"Health", file:"health.js", name:"Здоровье"}, receipts:{obj:"Receipts", file:"receipts.js", name:"Чеки"}, diary:{obj:"Diary", file:"diary.js", name:"Дневник", open:true}};
 function loadView(v){
   const m = VIEWS[v]; if (!m) return;
-  if (window[m.obj]){ window[m.obj].render(); return; }
+  if (window[m.obj]){ (m.open ? window[m.obj].open : window[m.obj].render)(); return; }
   if (m.loading) return; m.loading = true;
   const el = document.createElement("script"); el.src = m.file;
   el.onerror = () => { m.loading = false; toast("Не удалось загрузить раздел «" + m.name + "»"); };
@@ -580,7 +582,7 @@ function render(){
   const hv = !!c.view;
   document.body.classList.toggle("light", c.id === "health"); applyTheme();
   const sq = !hv && ui.q.trim();
-  $("#health").hidden = c.view !== "health"; $("#receipts").hidden = c.view !== "receipts"; $("#board").hidden = hv; $("#addbar").hidden = hv || !!sq; $("#sortBtn").classList.toggle("collapsed", hv); $("#sortBtn").tabIndex = hv ? -1 : 0;
+  $("#health").hidden = c.view !== "health"; $("#receipts").hidden = c.view !== "receipts"; $("#diary").hidden = c.view !== "diary"; $("#board").hidden = hv; $("#addbar").hidden = hv || !!sq; $("#sortBtn").classList.toggle("collapsed", hv); $("#sortBtn").tabIndex = hv ? -1 : 0;
   delete $("#board").dataset.search;
   $("#q").placeholder = hv ? c.ph : "Поиск по названию и заметкам";
   if (hv){ $("#chips").hidden = true; $("#tabs").hidden = true; loadView(c.view); return; }
@@ -923,7 +925,7 @@ function openSettings(){
   const go = $("#gOut");
   if (go) go.onclick = () => {
     try { if (token && window.google) google.accounts.oauth2.revoke(token, () => {}); } catch(e) {}
-    token = null; try { localStorage.removeItem("wiki-tok"); localStorage.removeItem("wiki-health"); localStorage.removeItem("wiki-health-g"); localStorage.removeItem("wiki-receipts"); localStorage.removeItem("wiki-receipts-g"); } catch(e) {} g.signedIn = false; g.fileId = ""; saveG(); setSync("off", "Вышел из Google"); closeOverlay();
+    token = null; try { localStorage.removeItem("wiki-tok"); localStorage.removeItem("wiki-health"); localStorage.removeItem("wiki-health-g"); localStorage.removeItem("wiki-receipts"); localStorage.removeItem("wiki-receipts-g"); localStorage.removeItem("wiki-diary"); } catch(e) {} g.signedIn = false; g.fileId = ""; saveG(); setSync("off", "Вышел из Google"); closeOverlay();
   };
   $("#cImp").onclick = () => $("#cFile").click();
   $("#cFile").onchange = async e => {
@@ -1066,7 +1068,7 @@ $("#lists").addEventListener("click", e => {
   const b = e.target.closest("[data-list]"); if (!b) return;
   ui.list = b.dataset.list; ui.tab = "want"; ui.type = ""; ui.q = ""; $("#q").value = ""; $("#q").hidden = true; $("#searchBtn").classList.remove("on"); document.querySelector("header").classList.remove("searching");
   try { localStorage.setItem("wiki-list", ui.list); } catch(err) {}
-  vt(() => { render(); enter($("#board")); enter($("#health")); enter($("#receipts")); });
+  vt(() => { render(); enter($("#board")); enter($("#health")); enter($("#receipts")); enter($("#diary")); });
   const vm = VIEWS[ui.list]; if (vm && window[vm.obj]) window[vm.obj].open();
   const pb = $("#lists [aria-pressed=true]"); if (pb && pb.scrollIntoView) pb.scrollIntoView({inline:"center", block:"nearest", behavior:"smooth"});
 });
@@ -1140,7 +1142,7 @@ let lastRefresh = 0;
 document.addEventListener("pointerdown", e => {
   if (!g.signedIn || tokenValid() || Date.now() - lastRefresh < 600000 || e.target.closest("#syncDot")) return;
   lastRefresh = Date.now();
-  getToken(true, true).then(() => { doSync(false); if (window.Health) Health.sync(); if (window.Receipts) Receipts.sync(); }).catch(() => {});
+  getToken(true, true).then(() => { doSync(false); if (window.Health) Health.sync(); if (window.Receipts) Receipts.sync(); if (window.Diary) Diary.sync(); }).catch(() => {});
 }, true);
 
 if ("serviceWorker" in navigator){
