@@ -70,6 +70,8 @@ body *{transition-property:background-color,color,border-color,box-shadow,opacit
 .lists{display:flex;gap:6px;padding:0 16px 8px;overflow-x:auto;scrollbar-width:none}
 .lists::-webkit-scrollbar{display:none}
 .lists button{flex:1;white-space:nowrap;border:0;border-radius:12px;padding:9px 6px;background:var(--surface);color:var(--muted);font-weight:600;font-size:13.5px;box-shadow:inset 0 0 0 1px var(--line)}
+.lists button.dragging{transform:scale(1.08);box-shadow:0 6px 18px rgba(0,0,0,.35);position:relative;z-index:2;touch-action:none}
+.lists button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lists button[aria-pressed="true"]{background:var(--grad);color:#fff;box-shadow:none}
 a.tag{text-decoration:none}
 .cn.long{white-space:pre-wrap}
@@ -319,6 +321,7 @@ let g = {clientId:"", fileId:"", signedIn:false};
 try { const v = JSON.parse(localStorage.getItem(G_KEY)); if (v && typeof v === "object") g = {clientId:v.clientId || "", fileId:v.fileId || "", signedIn:!!v.signedIn}; } catch(e) {}
 const saveG = () => { try { localStorage.setItem(G_KEY, JSON.stringify(g)); } catch(e) {} };
 const clientId = () => GOOGLE_CLIENT_ID || g.clientId;
+try { const ord = JSON.parse(localStorage.getItem("wiki-order") || "[]"); if (Array.isArray(ord) && ord.length) LISTS.sort((x, y) => { const i = ord.indexOf(x.id), j = ord.indexOf(y.id); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j); }); } catch(e) {}
 const L = () => LISTS.find(x => x.id === ui.list) || LISTS[0];
 const ui = {list:(() => { try { const v = localStorage.getItem("wiki-list"); return LISTS.some(x => x.id === v) ? v : "media"; } catch(e) { return "media"; } })(), tab:"want", type:"", sort:"new", q:"", addType:"фильм"};
 
@@ -1081,6 +1084,39 @@ $("#lists").addEventListener("click", e => {
   const vm = VIEWS[ui.list]; if (vm && window[vm.obj]) window[vm.obj].open();
   const pb = $("#lists [aria-pressed=true]"); if (pb && pb.scrollIntoView) pb.scrollIntoView({inline:"center", block:"nearest", behavior:"smooth"});
 });
+
+/* перестановка пунктов сверху: зажать и перетащить */
+(function(){
+  const nav = $("#lists"); let tm = 0, drag = null, sx = 0, sy = 0, moved = false;
+  const cancel = () => { clearTimeout(tm); tm = 0; };
+  nav.addEventListener("contextmenu", e => { if (e.target.closest("[data-list]")) e.preventDefault(); });
+  nav.addEventListener("pointerdown", e => {
+    const b = e.target.closest("[data-list]"); if (!b || (e.pointerType === "mouse" && e.button)) return;
+    sx = e.clientX; sy = e.clientY; moved = false; cancel();
+    tm = setTimeout(() => { drag = b; b.classList.add("dragging"); try { navigator.vibrate && navigator.vibrate(15); } catch(_) {} }, 380);
+  });
+  nav.addEventListener("pointermove", e => {
+    if (!drag){ if (tm && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) cancel(); return; }
+    moved = true;
+    const bs = [...nav.querySelectorAll("[data-list]")].filter(x => x !== drag);
+    const over = bs.find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+    if (over){ const r = over.getBoundingClientRect(), before = e.clientX < r.left + r.width / 2; nav.insertBefore(drag, before ? over : over.nextSibling); }
+    const nr = nav.getBoundingClientRect(); if (e.clientX < nr.left + 30) nav.scrollLeft -= 12; else if (e.clientX > nr.right - 30) nav.scrollLeft += 12;
+  });
+  nav.addEventListener("touchmove", e => { if (drag) e.preventDefault(); }, {passive:false});
+  const end = () => {
+    cancel(); if (!drag) return;
+    const d = drag; drag = null; d.classList.remove("dragging");
+    if (moved){
+      const ord = [...nav.querySelectorAll("[data-list]")].map(x => x.dataset.list);
+      LISTS.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
+      try { localStorage.setItem("wiki-order", JSON.stringify(ord)); } catch(_) {}
+      nav.dataset.noclick = "1"; setTimeout(() => { delete nav.dataset.noclick; }, 400);
+    }
+  };
+  nav.addEventListener("pointerup", end); nav.addEventListener("pointercancel", end);
+  nav.addEventListener("click", e => { if (nav.dataset.noclick){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+})();
 $("#chips").addEventListener("click", e => {
   const b = e.target.closest("[data-type]"); if (!b) return;
   ui.type = b.dataset.type; vt(() => { render(); enter($("#board")); });
