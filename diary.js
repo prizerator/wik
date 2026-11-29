@@ -113,7 +113,7 @@ function render(){
   const bps = last.map(r => bpAvg(r.bp));
   const ins = insights(rows);
   root.innerHTML = `
-    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ Добавить день или давление</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить из таблицы" title="Обновить из таблиц">↻</button>${window.DB && DB.info().link ? `<a class="dbtn" href="${esc(DB.info().link)}" target="_blank" rel="noopener noreferrer">База ↗</a>` : ""}</div>
+    <div class="dtop"><button class="dbtn pri" type="button" data-a="add">+ Добавить день или давление</button><button class="dbtn" type="button" data-a="sync" aria-label="Обновить из таблицы" title="Обновить из таблиц">↻</button></div>
     <div class="dst">${esc(status || (window.DB ? DB.info().status : ""))}</div>
     ${rows.length ? `<div class="dcharts">${chart("Сон, ч", sl, 3, 11, "#7b8cff", "ч")}${chart("Самочувствие", last.map(r => r.feel), 1, 5, "#3fbf8a", "")}${chart("Энергия", last.map(r => r.energy), 1, 5, "#f2a93b", "")}${chart("Настроение", last.map(r => r.mood), 1, 5, "#e0699b", "")}${bps.some(Boolean) ? chart("Давление", bps.map(b => b ? b.s : null), 50, 180, "#e5484d", "bp", bps.map(b => b ? b.d : null)) : ""}${chart("Ккал", last.map(r => r.kcal), 0, Math.max(3000, ...last.map(r => +r.kcal || 0)), "#a779e8", "ккал")}</div>
     ${ins.length ? `<div class="dins"><b>Закономерности</b>${ins.map(t => `<p>${esc(t)}</p>`).join("")}</div>` : (rows.length < 10 ? `<div class="dins">Закономерности появятся, когда наберётся хотя бы 10 дней со сном и оценками.</div>` : "")}
