@@ -251,8 +251,10 @@ async function sync(tk){
       try { const j = await (await drive(`${DRV}/${lid}?alt=media`, {}, tk)).json(); remote = Array.isArray(j.items) ? j.items : []; } catch(e) { if (e.status) throw e; }
       items = mergeItems(items, remote);
     }
+    items.forEach(i => { if (!i.list) i.list = "media"; });
     if (!S.legacyDone){ await absorbLegacy(tk); S.legacyDone = true; ssave(); }
     bad = [];
+    items.forEach(i => { if (!i.list) i.list = "media"; }); // старые записи без раздела были «Смотреть»
     for (const c of SECS()) await syncSec(tk, c);
     await postersSync(tk, items.filter(i => !i.deleted && SECS().some(c => c.id === i.list)));
     persist(); S.migrated = true;
