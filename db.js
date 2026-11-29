@@ -48,7 +48,7 @@ const TN = c => "wikivazr " + c.name;
 const SECS = () => LISTS.filter(l => !l.view || l.id === "diary");
 const DONE = ["готово","сделано","куплено","просмотрено","прочитано","done","выполнено"], NOW = ["сейчас","смотрю","делаю","читаю"];
 function colsOf(c){
-  if (c.id === "diary") return ["Дата","Подъём","Отбой","Самочувствие","Энергия","Настроение","Ккал","Белки","Жиры","Углеводы","Давление","Заметка","Удалить","ID","Создано"];
+  if (c.id === "diary") return ["Дата","Подъём","Отбой","Самочувствие","Энергия","Настроение","Еда","Ккал","Белки","Жиры","Углеводы","Давление","Заметка","Удалить","ID","Создано"];
   const a = ["Название"];
   if (c.st.length > 1) a.push("Статус");
   if (c.types) a.push("Тип");
@@ -60,12 +60,12 @@ function colsOf(c){
   if (c.due) a.push("Срок");
   return a.concat(["Заметка","Удалить","ID","Создано"]);
 }
-const blank = () => ({title:"", st:"want", types:"", note:"", ing:"", rating:"", fav:"", price:"", link:"", due:"", d:"", up:"", bed:"", feel:"", energy:"", mood:"", kcal:"", p:"", f:"", c:"", bp:""});
+const blank = () => ({title:"", st:"want", types:"", note:"", ing:"", rating:"", fav:"", price:"", link:"", due:"", d:"", up:"", bed:"", feel:"", energy:"", mood:"", food:"", kcal:"", p:"", f:"", c:"", bp:""});
 function fItem(it){
   const c = SECS().find(l => l.id === it.list); if (!c) return null;
   const f = blank(); f.note = String(it.note || "").trim();
   if (c.id === "diary"){
-    f.d = pDate(it.d); f.up = pTime(it.up); f.bed = pTime(it.bed); f.feel = n5(it.feel); f.energy = n5(it.energy); f.mood = n5(it.mood);
+    f.d = pDate(it.d); f.up = pTime(it.up); f.bed = pTime(it.bed); f.feel = n5(it.feel); f.energy = n5(it.energy); f.mood = n5(it.mood); f.food = String(it.food || "").trim();
     f.kcal = nstr(it.kcal); f.p = nstr(it.p); f.f = nstr(it.f); f.c = nstr(it.c); f.bp = String(it.bp || "").trim(); return f;
   }
   f.title = String(it.title || "").trim();
@@ -83,7 +83,7 @@ function fRow(cells, idx, c){
   const g = k => String(cells[idx[norm(k)]] ?? "").trim();
   const f = blank(); f.note = g("Заметка");
   if (c.id === "diary"){
-    f.d = pDate(g("Дата")); f.up = pTime(g("Подъём")); f.bed = pTime(g("Отбой")); f.feel = n5(g("Самочувствие")); f.energy = n5(g("Энергия")); f.mood = n5(g("Настроение"));
+    f.d = pDate(g("Дата")); f.up = pTime(g("Подъём")); f.bed = pTime(g("Отбой")); f.feel = n5(g("Самочувствие")); f.energy = n5(g("Энергия")); f.mood = n5(g("Настроение")); f.food = g("Еда");
     f.kcal = nstr(g("Ккал")); f.p = nstr(g("Белки")); f.f = nstr(g("Жиры")); f.c = nstr(g("Углеводы")); f.bp = g("Давление"); return f;
   }
   f.title = g("Название");
@@ -101,7 +101,7 @@ function fRow(cells, idx, c){
 const sigOf = f => JSON.stringify(f);
 function applyF(it, f, c){
   it.list = c.id; it.note = f.note;
-  if (c.id === "diary"){ Object.assign(it, {title:"", d:f.d, up:f.up, bed:f.bed, feel:f.feel, energy:f.energy, mood:f.mood, kcal:f.kcal, p:f.p, f:f.f, c:f.c, bp:f.bp}); }
+  if (c.id === "diary"){ Object.assign(it, {title:"", d:f.d, up:f.up, bed:f.bed, feel:f.feel, energy:f.energy, mood:f.mood, food:f.food, kcal:f.kcal, p:f.p, f:f.f, c:f.c, bp:f.bp}); }
   else {
     it.title = f.title;
     if (c.st.length > 1){ it.status = f.st === "done" ? "done" : "want"; it.now = f.st === "now"; }
@@ -118,7 +118,7 @@ function applyF(it, f, c){
 function rowOf(it, f, c){
   const label = f.st === "done" ? c.st[1].label.toLowerCase() : f.st === "now" ? "сейчас" : (c.st.length > 1 ? c.st[0].label.toLowerCase() : "");
   const m = {"Название":f.title, "Статус":label, "Тип":c.types ? [...(it.types || [])].join(", ") : "", "Ингредиенты":f.ing, "Оценка":f.rating, "Избранное":f.fav ? "да" : "", "Цена":f.price, "Ссылка":f.link, "Срок":f.due,
-    "Дата":f.d, "Подъём":f.up, "Отбой":f.bed, "Самочувствие":f.feel, "Энергия":f.energy, "Настроение":f.mood, "Ккал":f.kcal, "Белки":f.p, "Жиры":f.f, "Углеводы":f.c, "Давление":f.bp, "Заметка":f.note, "Удалить":"", "ID":it.id, "Создано":it.created || ""};
+    "Дата":f.d, "Подъём":f.up, "Отбой":f.bed, "Самочувствие":f.feel, "Энергия":f.energy, "Настроение":f.mood, "Еда":f.food, "Ккал":f.kcal, "Белки":f.p, "Жиры":f.f, "Углеводы":f.c, "Давление":f.bp, "Заметка":f.note, "Удалить":"", "ID":it.id, "Создано":it.created || ""};
   return colsOf(c).map(k => m[k] ?? "");
 }
 
@@ -274,7 +274,8 @@ ${lines}
 - Изменить запись: найди строку и поправь ячейки, дубль не создавай. Заметку и ингредиенты дополняй, не стирай. Первую строку и другие строки не удаляй.
 - Статус: «хочу», «сейчас» или готово («посмотрено» / «сделано» / «куплено»). Оценка 1–5, Избранное «да». Тип: фильм, сериал, мульт, книга, игра. Даты ГГГГ-ММ-ДД, время ЧЧ:ММ.
 - Убрать запись: напиши «да» в колонке Удалить.
-- Дневник: одна строка на день, сегодняшнюю не дублируй, а обнови. Самочувствие, Энергия, Настроение от 1 до 5. Давление пиши в ячейку «Давление» через «; » как «08:30 125/80 пульс 72», новое дописывай в конец.
+- Дневник: одна строка на день, сегодняшнюю не дублируй, а обнови. В колонку «Еда» дописывай, что я съел за день, списком через «; » (например «завтрак: овсянка 60 г, банан; обед: …»), а Ккал, Белки, Жиры, Углеводы пересчитывай как сумму за день. Самочувствие, Энергия, Настроение от 1 до 5. Давление пиши в ячейку «Давление» через «; » как «08:30 125/80 пульс 72», новое дописывай в конец.
+Если я прошу проанализировать, прочитай нужные таблицы целиком (например, сравни Еду, Давление и Самочувствие по дням) и ответь по ним.
 После записи ответь одной короткой строкой, что внёс.`;
 }});
 window.DB = { sync, info:() => ({link:S.folder ? "https://drive.google.com/drive/folders/" + S.folder : "", status:S.status}) };

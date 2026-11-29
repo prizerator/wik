@@ -11,7 +11,7 @@ const fmtD = d => d.slice(8, 10) + "." + d.slice(5, 7);
 const wd = d => ["вс","пн","вт","ср","чт","пт","сб"][new Date(d + "T12:00:00").getDay()];
 
 const num = v => (v === "" || v == null) ? "" : (isFinite(+v) ? +v : "");
-const rowsOf = () => items.filter(i => i.list === "diary" && !i.deleted && pDate(i.d)).map(i => ({d:pDate(i.d), up:pTime(i.up), bed:pTime(i.bed), feel:num(i.feel), energy:num(i.energy), mood:num(i.mood), kcal:num(i.kcal), p:num(i.p), f:num(i.f), c:num(i.c), note:String(i.note || ""), bp:String(i.bp || "")})).sort((a, b) => a.d.localeCompare(b.d));
+const rowsOf = () => items.filter(i => i.list === "diary" && !i.deleted && pDate(i.d)).map(i => ({d:pDate(i.d), up:pTime(i.up), bed:pTime(i.bed), feel:num(i.feel), energy:num(i.energy), mood:num(i.mood), food:String(i.food || ""), kcal:num(i.kcal), p:num(i.p), f:num(i.f), c:num(i.c), note:String(i.note || ""), bp:String(i.bp || "")})).sort((a, b) => a.d.localeCompare(b.d));
 const pNum = s => { const n = parseFloat(String(s ?? "").replace(",", ".").replace(/[^\d.\-]/g, "")); return isFinite(n) ? n : ""; };
 const p5 = s => { const n = pNum(s); return n === "" ? "" : Math.min(5, Math.max(1, Math.round(n))); };
 function pDate(s){
@@ -26,7 +26,7 @@ function change(r, del){
   if (del){ if (ex){ ex.deleted = true; touch(ex); } }
   else {
     const it = ex || {id:newId(), list:"diary", title:"", status:"want", now:false, poster:"", types:[], created:new Date().toISOString(), rating:0};
-    Object.assign(it, {d:r.d, up:r.up, bed:r.bed, feel:r.feel, energy:r.energy, mood:r.mood, kcal:r.kcal, p:r.p, f:r.f, c:r.c, note:r.note, bp:r.bp}); touch(it); if (!ex) items.push(it);
+    Object.assign(it, {d:r.d, up:r.up, bed:r.bed, feel:r.feel, energy:r.energy, mood:r.mood, food:r.food, kcal:r.kcal, p:r.p, f:r.f, c:r.c, note:r.note, bp:r.bp}); touch(it); if (!ex) items.push(it);
   }
   save(); render();
 }
@@ -119,17 +119,18 @@ function render(){
     ${ins.length ? `<div class="dins"><b>Закономерности</b>${ins.map(t => `<p>${esc(t)}</p>`).join("")}</div>` : (rows.length < 10 ? `<div class="dins">Закономерности появятся, когда наберётся хотя бы 10 дней со сном и оценками.</div>` : "")}
     <div class="dlist">${[...rows].reverse().map(r => { const i = rows.indexOf(r), s = sleepOf(i, rows);
       return `<button class="dday" type="button" data-d="${r.d}"><div class="dd">${fmtD(r.d)} <span>${wd(r.d)}${r.up || r.bed ? " · " + (r.up || "?") + " – " + (r.bed || "?") : ""}</span></div>
-      <div class="chips">${s !== null ? `<span class="dchip">сон ${s} ч</span>` : ""}${r.feel !== "" ? `<span class="dchip">самочув. ${r.feel}</span>` : ""}${r.energy !== "" ? `<span class="dchip">энергия ${r.energy}</span>` : ""}${r.mood !== "" ? `<span class="dchip">настр. ${r.mood}</span>` : ""}${bpAvg(r.bp) ? `<span class="dchip">АД ${bpAvg(r.bp).s}/${bpAvg(r.bp).d}${bpAvg(r.bp).n > 1 ? " ×" + bpAvg(r.bp).n : ""}</span>` : ""}${r.kcal !== "" ? `<span class="dchip">${Math.round(r.kcal)} ккал${r.p !== "" ? ` · Б${Math.round(r.p)} Ж${Math.round(r.f || 0)} У${Math.round(r.c || 0)}` : ""}</span>` : ""}</div>${r.note ? `<div class="nt">${esc(r.note)}</div>` : ""}</button>`; }).join("")}</div>`
-    : `<div class="dins">Пока пусто. Добавь день вручную или надиктуй его своему боту Gemini (инструкция в «Ещё» → Настройки).</div>`}`;
+      <div class="chips">${s !== null ? `<span class="dchip">сон ${s} ч</span>` : ""}${r.feel !== "" ? `<span class="dchip">самочув. ${r.feel}</span>` : ""}${r.energy !== "" ? `<span class="dchip">энергия ${r.energy}</span>` : ""}${r.mood !== "" ? `<span class="dchip">настр. ${r.mood}</span>` : ""}${bpAvg(r.bp) ? `<span class="dchip">АД ${bpAvg(r.bp).s}/${bpAvg(r.bp).d}${bpAvg(r.bp).n > 1 ? " ×" + bpAvg(r.bp).n : ""}</span>` : ""}${r.kcal !== "" ? `<span class="dchip">${Math.round(r.kcal)} ккал${r.p !== "" ? ` · Б${Math.round(r.p)} Ж${Math.round(r.f || 0)} У${Math.round(r.c || 0)}` : ""}</span>` : ""}</div>${r.food ? `<div class="nt">🍽 ${esc(r.food)}</div>` : ""}${r.note ? `<div class="nt">${esc(r.note)}</div>` : ""}</button>`; }).join("")}</div>`
+    : `<div class="dins">Пока пусто. Добавь день вручную или надиктуй его Gemini.</div>`}`;
 }
 
 const row5 = (name, v) => `<div class="drow5" data-n="${name}">${[1,2,3,4,5].map(n => `<button type="button" data-v="${n}" class="${+v === n ? "on" : ""}">${n}</button>`).join("")}</div>`;
 function openForm(r0){
-  const r = {d:today(), up:"", bed:"", feel:"", energy:"", mood:"", kcal:"", p:"", f:"", c:"", note:"", bp:"", ...(r0 || {})}, isNew = !r0;
+  const r = {d:today(), up:"", bed:"", feel:"", energy:"", mood:"", food:"", kcal:"", p:"", f:"", c:"", note:"", bp:"", ...(r0 || {})}, isNew = !r0;
   openOverlay(`<h2>${isNew ? "Новый день" : "День " + fmtD(r.d)}</h2>
     <div class="dgrid"><div><label for="fD">Дата</label><input id="fD" type="date" value="${r.d}"></div><div></div>
     <div><label for="fUp">Подъём</label><input id="fUp" type="time" value="${r.up}"></div><div><label for="fBed">Отбой (вечером)</label><input id="fBed" type="time" value="${r.bed}"></div></div>
     <div><label>Самочувствие</label>${row5("feel", r.feel)}</div><div><label>Энергия</label>${row5("energy", r.energy)}</div><div><label>Настроение</label>${row5("mood", r.mood)}</div>
+    <div><label for="fFood">Что ел за день</label><textarea id="fFood" style="min-height:70px" placeholder="завтрак: овсянка, банан; обед: курица с рисом…">${esc(r.food || "")}</textarea></div>
     <div class="dgrid"><div><label for="fK">Ккал</label><input id="fK" inputmode="decimal" value="${r.kcal}"></div><div><label for="fP">Белки</label><input id="fP" inputmode="decimal" value="${r.p}"></div>
     <div><label for="fF">Жиры</label><input id="fF" inputmode="decimal" value="${r.f}"></div><div><label for="fC">Углеводы</label><input id="fC" inputmode="decimal" value="${r.c}"></div></div>
     <div><label for="fBP">Давление (измерения через «;»)</label><textarea id="fBP" style="min-height:70px" placeholder="08:30 125/80 пульс 72; 14:10 130/85 пульс 80">${esc(r.bp)}</textarea>
@@ -149,7 +150,7 @@ function openForm(r0){
   if (q$("#fDel")) q$("#fDel").onclick = () => { if (confirm("Удалить этот день?")){ closeOverlay(); change(r, true); } };
   q$("#fSave").onclick = () => {
     const n = id => pNum(q$(id).value), d = q$("#fD").value || today();
-    const nr = {d, up:q$("#fUp").value, bed:q$("#fBed").value, feel:vals.feel, energy:vals.energy, mood:vals.mood, kcal:n("#fK"), p:n("#fP"), f:n("#fF"), c:n("#fC"), note:q$("#fN").value.trim(), bp:q$("#fBP").value.trim()};
+    const nr = {d, up:q$("#fUp").value, bed:q$("#fBed").value, feel:vals.feel, energy:vals.energy, mood:vals.mood, food:q$("#fFood").value.trim(), kcal:n("#fK"), p:n("#fP"), f:n("#fF"), c:n("#fC"), note:q$("#fN").value.trim(), bp:q$("#fBP").value.trim()};
     closeOverlay(); if (r0 && r0.d !== d) change(r0, true); change(nr);
   };
 }
