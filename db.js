@@ -5,7 +5,7 @@
 (function(){
 const SK = "wiki-db", PNAME = "posters.json", DRV = "drive/v3/files", MIME = "application/vnd.google-apps.spreadsheet";
 let S = {sheets:{}, folder:"", pId:"", base:{}, pos:{}, status:"", migrated:false};
-try { const v = JSON.parse(localStorage.getItem(SK)); if (v) S = {sheets:v.sheets || {}, folder:v.folder || "", pId:v.pId || "", base:v.base || {}, pos:v.pos || {}, status:v.status || "", migrated:!!v.migrated}; } catch(e) {}
+try { const v = JSON.parse(localStorage.getItem(SK)); if (v) S = {sheets:v.sheets || {}, folder:v.folder || "", pId:v.pId || "", base:v.base || {}, pos:v.pos || {}, status:v.status || "", migrated:!!v.migrated, legacyDone:!!v.legacyDone}; } catch(e) {}
 const ssave = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch(e) {} };
 const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 let busy = false, again = false;
@@ -208,8 +208,7 @@ async function syncSec(tk, c){
     final.push(it);
   }
   mine.filter(i => !seen.has(i.id) && !i.deleted && fItem(i)).sort((a, b) => String(a.created).localeCompare(String(b.created))).forEach(it => {
-    if (S.base[it.id] !== undefined && sigOf(fItem(it)) === S.base[it.id]){ it.deleted = true; it.updated = Date.now(); return; } // строку убрали в таблице
-    final.push(it); need = true;
+    final.push(it); need = true; // строки нет в таблице (её могли перезаписать): возвращаем, удаление только через «Удалить = да»
   });
   if (need){
     const fresh = await readCsv(tk, fileId), fi = mkIdx(fresh[0]), had = new Set(raw0.slice(1).map(r => r.join("\u0001")));
@@ -223,6 +222,25 @@ async function syncSec(tk, c){
   mine.filter(i => i.deleted).forEach(i => { delete S.base[i.id]; });
 }
 
+/* таблицы старой версии (названия без «wikivazr»): забираем из них строки и убираем в корзину */
+async function absorbLegacy(tk){
+  const folder = await folderOf(tk);
+  for (const c of SECS()){
+    if (c.id === "diary") continue;
+    for (let n = 0; n < 5; n++){
+      const lid = await findOldest(`mimeType='${MIME}' and name='${c.name}' and '${folder}' in parents and trashed=false`, tk); if (!lid) break;
+      const rows = await readCsv(tk, lid), idx = {}; (rows[0] || []).map(norm).forEach((h, i) => { if (!(h in idx)) idx[h] = i; });
+      rows.slice(1).filter(r => r.some(v => String(v).trim())).forEach(cells => {
+        const f = fRow(cells, idx, c); if (!f.title || yes(cells[idx["удалить"]])) return;
+        if (items.some(i => i.list === c.id && !i.deleted && norm(i.title) === norm(f.title))) return;
+        const it = {id:newId(), list:c.id, title:"", note:"", status:"want", now:false, poster:"", types:[], created:new Date().toISOString(), rating:0};
+        applyF(it, f, c); items.push(it);
+      });
+      await trashFile(tk, lid);
+    }
+  }
+}
+
 async function sync(tk){
   if (busy){ again = true; return; } busy = true;
   try {
@@ -231,6 +249,7 @@ async function sync(tk){
       try { const j = await (await drive(`${DRV}/${lid}?alt=media`, {}, tk)).json(); remote = Array.isArray(j.items) ? j.items : []; } catch(e) { if (e.status) throw e; }
       items = mergeItems(items, remote);
     }
+    if (!S.legacyDone){ await absorbLegacy(tk); S.legacyDone = true; ssave(); }
     for (const c of SECS()) await syncSec(tk, c);
     await postersSync(tk, items.filter(i => !i.deleted && SECS().some(c => c.id === i.list)));
     persist(); S.migrated = true;
