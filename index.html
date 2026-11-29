@@ -1191,7 +1191,9 @@ document.addEventListener("pointerdown", e => {
 }, true);
 
 if ("serviceWorker" in navigator){
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  const hadCtl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtl && !reloaded){ reloaded = true; location.reload(); } }); // вышла новая версия: сразу перезагрузить
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {}));
 }
 
 render();
