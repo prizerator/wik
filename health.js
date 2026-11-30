@@ -251,7 +251,7 @@ function chips(){
 function render(){
   const box = q$("#health"); if (!box || box.hidden) return;
   const list = filtered();
-  let html = `<div class="htop"><button type="button" class="hbtn pri" data-act="add">+ Добавить документ</button><button type="button" class="hbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="hbtn" data-act="import">📁 Подключить старую Медкарту</button><button type="button" class="hbtn" data-act="verify">✔ Проверить перенос</button><button type="button" class="hbtn" data-act="sync">⟳</button></div>`;
+  let html = `<div class="htop"><button type="button" class="hbtn pri" data-act="add">+ Добавить документ</button><button type="button" class="hbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="hbtn" data-act="import">📁 Подключить старую Медкарту</button><button type="button" class="hbtn" data-act="verify">✔ Проверить перенос</button><button title="Обновить из Google" aria-label="Обновить из Google" type="button" class="hbtn" data-act="sync">⟳</button></div>`;
   html += `<div class="hst">${hesc(hs.status || "")}</div>` + chips() + trend(list);
   if (!list.length) html += `<div class="empty" style="color:var(--muted);text-align:center;padding:30px 10px">${docs().length ? "Ничего не нашлось" : "Пока пусто. Нажми «Добавить документ» или перенеси старую Медкарту."}</div>`;
   let year = "";
@@ -311,7 +311,7 @@ function openDoc(d){
   docOpen = d;
   const meta = [["Дата", hfmt(d.date)], ["Раздел", d.cat], ["Клиника", d.org], ["Врач", d.doctor], ["Страна", d.country], ["Язык оригинала", d.lang && d.lang !== "—" ? d.lang : ""], ["Метки", d.tags]].filter(x => x[1]).map(x => `<div class="k">${x[0]}</div><div>${hesc(x[1])}</div>`).join("");
   const m = q$("#hdoc");
-  m.innerHTML = `<div class="hpanel"><div class="hmh"><div class="t">${hesc(d.title)}</div><button type="button" class="hbtn sm" id="hdx">✕</button></div><div class="hmb"><div class="hgrid">
+  m.innerHTML = `<div class="hpanel"><div class="hmh"><div class="t">${hesc(d.title)}</div><button title="Закрыть" aria-label="Закрыть" type="button" class="hbtn sm" id="hdx">✕</button></div><div class="hmb"><div class="hgrid">
     <div><div class="hmeta">${meta}</div>${d.note ? `<div class="hnote" style="margin-bottom:8px">${hesc(d.note)}</div>` : ""}${valTable(d, false)}</div>
     <div><div class="hatt"><span class="lbl">Вложения</span>${fileBtns(d)}</div><div class="htools" style="margin-top:8px">${toolBtns(d, false)}</div></div>
     <div><div class="hptabs" id="hptabs"></div><div class="hpv" id="hpv"></div></div></div></div></div>`;
@@ -331,7 +331,7 @@ async function openViewer(d, f){
   if (!f.fid){ toast("Этот файл не загружен на Диск"); return; }
   viewing = {d, f};
   const v = q$("#hview"); const img = isImgPath(f.name || f.path);
-  v.innerHTML = `<div class="hmh"><div class="t">${hesc(d.title)} — ${hesc(fileTitle(f))}</div>${img ? `<button type="button" class="hbtn sm" data-rot="-90">⟲</button><button type="button" class="hbtn sm" data-rot="90">⟳</button>` : ""}<button type="button" class="hbtn sm" id="hvx">✕</button></div><div class="hmb" id="hvb" style="display:flex;align-items:center;justify-content:center;padding:6px">Загружаю…</div>`;
+  v.innerHTML = `<div class="hmh"><div class="t">${hesc(d.title)} — ${hesc(fileTitle(f))}</div>${img ? `<button title="Повернуть влево" aria-label="Повернуть влево" type="button" class="hbtn sm" data-rot="-90">⟲</button><button title="Повернуть вправо" aria-label="Повернуть вправо" type="button" class="hbtn sm" data-rot="90">⟳</button>` : ""}<button title="Закрыть" aria-label="Закрыть" type="button" class="hbtn sm" id="hvx">✕</button></div><div class="hmb" id="hvb" style="display:flex;align-items:center;justify-content:center;padding:6px">Загружаю…</div>`;
   v.classList.add("on");
   q$("#hvx").onclick = () => { closeM("#hview"); viewing = null; };
   v.querySelectorAll("[data-rot]").forEach(b => b.onclick = () => rotateSaved(+b.dataset.rot));
@@ -506,9 +506,9 @@ function drawFiles(){
   const box = q$("#hflist"); if (!box) return; box.innerHTML = "";
   pending.forEach((p, i) => {
     const el = document.createElement("div"); el.className = "hfi";
-    el.innerHTML = (p.url ? `<img class="th" src="${p.url}" style="transform:rotate(${p.rot}deg)"><button type="button" class="hbtn sm" data-r="-90">⟲</button><button type="button" class="hbtn sm" data-r="90">⟳</button>` : "<span>📄</span>") +
-      `<span class="nm">${hesc(p.file.name || "вставленное изображение")}</span>` + (i > 0 ? `<button type="button" class="hbtn sm" data-up>↑</button>` : "") +
-      `<select>${KINDS.map(k => `<option value="${k[0]}"${k[0] === p.kind ? " selected" : ""}>${k[1]}</option>`).join("")}</select><button type="button" class="hbtn sm" data-x>✕</button>`;
+    el.innerHTML = (p.url ? `<img class="th" src="${p.url}" style="transform:rotate(${p.rot}deg)"><button title="Повернуть влево" aria-label="Повернуть влево" type="button" class="hbtn sm" data-r="-90">⟲</button><button title="Повернуть вправо" aria-label="Повернуть вправо" type="button" class="hbtn sm" data-r="90">⟳</button>` : "<span>📄</span>") +
+      `<span class="nm">${hesc(p.file.name || "вставленное изображение")}</span>` + (i > 0 ? `<button title="Переместить выше" aria-label="Переместить выше" type="button" class="hbtn sm" data-up>↑</button>` : "") +
+      `<select>${KINDS.map(k => `<option value="${k[0]}"${k[0] === p.kind ? " selected" : ""}>${k[1]}</option>`).join("")}</select><button title="Убрать" aria-label="Убрать" type="button" class="hbtn sm" data-x>✕</button>`;
     el.querySelector("select").onchange = e => { p.kind = e.target.value; drawFiles(); };
     el.querySelector("[data-x]").onclick = () => { pending.splice(i, 1); drawFiles(); };
     const up = el.querySelector("[data-up]"); if (up) up.onclick = () => { [pending[i - 1], pending[i]] = [pending[i], pending[i - 1]]; drawFiles(); };
@@ -548,7 +548,7 @@ function openEdit(d){
   editing = d || null; pending = []; gem = null;
   const m = q$("#hedit");
   const o = (arr, v) => arr.map(x => `<option${x === v ? " selected" : ""}>${hesc(x)}</option>`).join("");
-  m.innerHTML = `<div class="hpanel"><div class="hmh"><div class="t">${d ? "Изменить: " + hesc(d.title) : "Новый документ"}</div><button type="button" class="hbtn sm" id="hex">✕</button></div>
+  m.innerHTML = `<div class="hpanel"><div class="hmh"><div class="t">${d ? "Изменить: " + hesc(d.title) : "Новый документ"}</div><button title="Закрыть" aria-label="Закрыть" type="button" class="hbtn sm" id="hex">✕</button></div>
   <div class="hmb"><form class="hform" id="heForm" autocomplete="off">
     <div class="hdrop"><div id="hflist" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;text-align:left"></div>
       <button type="button" class="hbtn pri" id="hpick">📷 Фото или PDF</button> <span style="font-size:13px">или перетащи файлы сюда, или Ctrl+V</span>
@@ -770,7 +770,7 @@ async function verifyImport(){
     for (const c of (old.cats || [])){ try { await scan(await dir.getDirectoryHandle(c), c); } catch(e) {} }
     progress("");
     const m = q$("#hview");
-    m.innerHTML = `<div class="hmh"><div class="t">Проверка переноса</div><button type="button" class="hbtn sm" id="hvx">✕</button></div><div class="hmb"><div class="hform"><div class="st ${problems.length ? "err" : "ok"}">Файлов в базе: ${total}, совпало с Диском: ${ok}. ${problems.length ? "Проблем: " + problems.length : "Всё на месте."}</div>${problems.length ? `<div>${problems.map(p => `<div class="hnote">• ${hesc(p)}</div>`).join("")}</div>` : ""}${extra.length ? `<div class="st">В папке есть файлы, которых нет в базе (${extra.length}):</div>${extra.map(p => `<div class="hnote">• ${hesc(p)}</div>`).join("")}` : `<div class="st ok">Лишних файлов в папке нет.</div>`}</div></div>`;
+    m.innerHTML = `<div class="hmh"><div class="t">Проверка переноса</div><button title="Закрыть" aria-label="Закрыть" type="button" class="hbtn sm" id="hvx">✕</button></div><div class="hmb"><div class="hform"><div class="st ${problems.length ? "err" : "ok"}">Файлов в базе: ${total}, совпало с Диском: ${ok}. ${problems.length ? "Проблем: " + problems.length : "Всё на месте."}</div>${problems.length ? `<div>${problems.map(p => `<div class="hnote">• ${hesc(p)}</div>`).join("")}</div>` : ""}${extra.length ? `<div class="st">В папке есть файлы, которых нет в базе (${extra.length}):</div>${extra.map(p => `<div class="hnote">• ${hesc(p)}</div>`).join("")}` : `<div class="st ok">Лишних файлов в папке нет.</div>`}</div></div>`;
     m.classList.add("on"); q$("#hvx").onclick = () => closeM("#hview");
   } catch(err) { progress(""); if (err && err.name === "AbortError") return; toast("Не получилось: " + (err.message === "auth" ? "нужно войти в Google" : err.message)); }
 }

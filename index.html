@@ -281,9 +281,9 @@ const ST_WANT = {id:"want", c:"var(--want)", bg:"var(--want-bg)"}, ST_DONE = {id
 const LISTS = [
   {id:"media", name:"Смотреть", st:[{...ST_WANT, label:"Посмотреть"}, {...ST_DONE, label:"Посмотрено"}], types:true, poster:true, rating:true,
     now:"Сейчас смотрю / читаю", nowBadge:"сейчас", doneBtn:"Готово", ph:"Добавить…", empty:"Пока пусто. Добавь запись внизу или открой «Ещё» → импорт из Notion"},
-  {id:"plans", name:"Затеи", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Сделано"}], due:true,
+  {id:"plans", name:"Планы", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Сделано"}], due:true,
     now:"Делаю сейчас", nowBadge:"делаю", doneBtn:"Сделано", ph:"Что хочу сделать…", empty:"Пока пусто. Запиши, что хочешь сделать"},
-  {id:"notes", name:"Мысли", st:[{id:"want", label:"Мысли", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, ph:"Новая мысль…", empty:"Пока пусто. Запиши первую мысль"},
+  {id:"notes", name:"Заметки", st:[{id:"want", label:"Заметки", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, ph:"Новая заметка…", empty:"Пока пусто. Запиши первую заметку"},
   {id:"wishes", name:"Хотелки", st:[{...ST_WANT, label:"Хочу"}, {...ST_DONE, label:"Куплено"}], poster:true, price:true, link:true, side:true,
     doneBtn:"Куплено", ph:"Что хочу купить…", empty:"Пока пусто. Запиши, что хочешь"},
   {id:"recipes", name:"Рецепты", st:[{id:"want", label:"Рецепты", c:"var(--accent)", bg:"var(--bg)"}], long:true, tiles:true, poster:true, recipe:true, okRate:true, ph:"Новый рецепт…", empty:"Пока пусто. Запиши первый рецепт"},
@@ -1075,6 +1075,7 @@ $("#board").addEventListener("contextmenu", e => { if (e.target.closest(".card")
   document.addEventListener("pointerup", end); document.addEventListener("pointercancel", () => { g0 = null; });
 })();
 $("#overlay").addEventListener("click", e => { if (e.target.id === "overlay") closeOverlay(); });
+document.addEventListener("mouseover", e => { const b = e.target.closest && e.target.closest("button[aria-label]:not([title])"); if (b) b.title = b.getAttribute("aria-label"); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#overlay").classList.contains("open")) closeOverlay(); });
 $("#lists").addEventListener("click", e => {
   const b = e.target.closest("[data-list]"); if (!b) return;
@@ -1087,16 +1088,20 @@ $("#lists").addEventListener("click", e => {
 
 /* перестановка пунктов сверху: зажать и перетащить */
 (function(){
-  const nav = $("#lists"); let tm = 0, drag = null, sx = 0, sy = 0, moved = false;
+  const nav = $("#lists"); let tm = 0, drag = null, down = null, sx = 0, sy = 0, moved = false;
   const cancel = () => { clearTimeout(tm); tm = 0; };
   nav.addEventListener("contextmenu", e => { if (e.target.closest("[data-list]")) e.preventDefault(); });
   nav.addEventListener("pointerdown", e => {
     const b = e.target.closest("[data-list]"); if (!b || (e.pointerType === "mouse" && e.button)) return;
-    sx = e.clientX; sy = e.clientY; moved = false; cancel();
+    down = b; sx = e.clientX; sy = e.clientY; moved = false; cancel();
     tm = setTimeout(() => { drag = b; b.classList.add("dragging"); try { navigator.vibrate && navigator.vibrate(15); } catch(_) {} }, 380);
   });
   nav.addEventListener("pointermove", e => {
-    if (!drag){ if (tm && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) cancel(); return; }
+    if (!drag){
+      if (tm && e.pointerType === "mouse" && e.buttons && Math.abs(e.clientX - sx) > 6){ const b = down; if (b){ cancel(); drag = b; b.classList.add("dragging"); try { nav.setPointerCapture(e.pointerId); } catch(_) {} } }
+      else if (tm && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) cancel();
+      if (!drag) return;
+    }
     moved = true;
     const bs = [...nav.querySelectorAll("[data-list]")].filter(x => x !== drag);
     const over = bs.find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });

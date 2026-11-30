@@ -167,7 +167,7 @@ function render(){
   const all = docs(), list = filtered();
   const n = f => all.filter(d => { const w = warranty(d); return f === "ok" ? w && w.days >= 0 : f === "soon" ? w && w.st === "soon" : w && w.st === "end"; }).length;
   const chip = (k, label, c) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${rs.f === k}"${rs.f === k ? ' style="view-transition-name:selr"' : ""}>${label}${c != null ? ` <small>${c}</small>` : ""}</button>`;
-  let html = `<div class="rtop"><button type="button" class="rbtn pri" data-act="add">+ Добавить чек</button><button type="button" class="rbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="rbtn" data-act="bulk">📥 Загрузить пачку фото</button><button type="button" class="rbtn" data-act="sync">⟳</button></div><input type="file" id="rbulk" multiple accept="image/*" hidden>`;
+  let html = `<div class="rtop"><button type="button" class="rbtn pri" data-act="add">+ Добавить чек</button><button type="button" class="rbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="rbtn" data-act="bulk">📥 Загрузить пачку фото</button><button title="Обновить из Google" aria-label="Обновить из Google" type="button" class="rbtn" data-act="sync">⟳</button></div><input type="file" id="rbulk" multiple accept="image/*" hidden>`;
   html += `<div class="rst">${resc(rs.status || "")}</div><div class="rtop">${chip("all", "Все", all.length)}${chip("ok", "Гарантия идёт", n("ok"))}${chip("soon", "Скоро закончится", n("soon"))}${chip("end", "Истекла", n("end"))}</div>`;
   if (!list.length) html += `<div style="color:var(--muted);text-align:center;padding:30px 10px">${all.length ? "Ничего не нашлось" : "Пока пусто. Нажми «Добавить чек» или «Загрузить пачку фото»."}</div>`;
   let year = ""; html += `<div class="rgrid">`;
@@ -210,7 +210,7 @@ function openDoc(d){
   const w = warranty(d);
   const meta = [["Куплено", rfmt(d.date)], ["Магазин", d.store], ["Цена", d.price], ["Гарантия", w ? "до " + rfmt(w.until) + " (" + leftText(w.days) + "), " + d.months + " мес." : ""]].filter(x => x[1]).map(x => `<div class="k">${x[0]}</div><div>${resc(x[1])}</div>`).join("");
   const m = q$("#rdoc");
-  m.innerHTML = `<div class="rpanel"><div class="rmh"><div class="t">${resc(d.title)}</div><button type="button" class="rbtn sm" id="rdx">✕</button></div><div class="rmb"><div class="rmeta">${meta}</div>${d.note ? `<div style="margin-bottom:8px">${resc(d.note)}</div>` : ""}
+  m.innerHTML = `<div class="rpanel"><div class="rmh"><div class="t">${resc(d.title)}</div><button title="Закрыть" aria-label="Закрыть" type="button" class="rbtn sm" id="rdx">✕</button></div><div class="rmb"><div class="rmeta">${meta}</div>${d.note ? `<div style="margin-bottom:8px">${resc(d.note)}</div>` : ""}
     <div class="rph">${(d.files || []).map((f, i) => `<button type="button" data-ph="${i}">${f.th ? `<img src="${f.th}" alt="">` : "📄"}</button>`).join("")}</div>
     <button type="button" class="rbtn sm" id="rdedit">✎ Изменить</button></div></div>`;
   m.classList.add("on");
@@ -222,7 +222,7 @@ async function openViewer(d, f){
   if (!f || !f.fid){ toast("Этот файл не на Диске"); return; }
   viewing = {d, f};
   const v = q$("#rview");
-  v.innerHTML = `<div class="rmh"><div class="t">${resc(d.title)}</div><button type="button" class="rbtn sm" data-rot="-90">⟲</button><button type="button" class="rbtn sm" data-rot="90">⟳</button><button type="button" class="rbtn sm" id="rvx">✕</button></div><div class="rmb" id="rvb" style="display:flex;align-items:center;justify-content:center;padding:6px">Загружаю…</div>`;
+  v.innerHTML = `<div class="rmh"><div class="t">${resc(d.title)}</div><button title="Повернуть влево" aria-label="Повернуть влево" type="button" class="rbtn sm" data-rot="-90">⟲</button><button title="Повернуть вправо" aria-label="Повернуть вправо" type="button" class="rbtn sm" data-rot="90">⟳</button><button title="Закрыть" aria-label="Закрыть" type="button" class="rbtn sm" id="rvx">✕</button></div><div class="rmb" id="rvb" style="display:flex;align-items:center;justify-content:center;padding:6px">Загружаю…</div>`;
   v.classList.add("on");
   q$("#rvx").onclick = () => { closeM("#rview"); viewing = null; };
   v.querySelectorAll("[data-rot]").forEach(b => b.onclick = () => rotateSaved(+b.dataset.rot));
@@ -295,11 +295,11 @@ function drawFiles(){
   rows.forEach(r => {
     const el = document.createElement("div"); el.className = "rfi";
     if (r.old){
-      el.innerHTML = `${r.old.th ? `<img class="th" src="${r.old.th}" alt="">` : `<span class="th">📄</span>`}<span class="nm">${resc(r.old.name || "фото")}</span><button type="button" class="rbtn sm" data-x>✕</button>`;
+      el.innerHTML = `${r.old.th ? `<img class="th" src="${r.old.th}" alt="">` : `<span class="th">📄</span>`}<span class="nm">${resc(r.old.name || "фото")}</span><button title="Убрать" aria-label="Убрать" type="button" class="rbtn sm" data-x>✕</button>`;
       el.querySelector("[data-x]").onclick = () => { gone.push(r.old); drawFiles(); };
     } else {
       const p = r.p;
-      el.innerHTML = `<img class="th" src="${p.url}" style="transform:rotate(${p.rot}deg)" alt=""><button type="button" class="rbtn sm" data-r="-90">⟲</button><button type="button" class="rbtn sm" data-r="90">⟳</button><span class="nm">${resc(p.file.name || "фото")}</span><button type="button" class="rbtn sm" data-x>✕</button>`;
+      el.innerHTML = `<img class="th" src="${p.url}" style="transform:rotate(${p.rot}deg)" alt=""><button title="Повернуть влево" aria-label="Повернуть влево" type="button" class="rbtn sm" data-r="-90">⟲</button><button title="Повернуть вправо" aria-label="Повернуть вправо" type="button" class="rbtn sm" data-r="90">⟳</button><span class="nm">${resc(p.file.name || "фото")}</span><button title="Убрать" aria-label="Убрать" type="button" class="rbtn sm" data-x>✕</button>`;
       el.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { p.rot = (p.rot + (+b.dataset.r) + 360) % 360; drawFiles(); });
       el.querySelector("[data-x]").onclick = () => { pend.splice(pend.indexOf(p), 1); drawFiles(); };
     }
@@ -310,7 +310,7 @@ function addFiles(list){ [...list].forEach(f => { if (f && (/^image\//.test(f.ty
 function openEdit(d){
   editing = d || null; pend = []; gone = [];
   const m = q$("#redit");
-  m.innerHTML = `<div class="rpanel"><div class="rmh"><div class="t">${d ? "Изменить: " + resc(d.title) : "Новый чек"}</div><button type="button" class="rbtn sm" id="rex">✕</button></div><div class="rmb"><form class="rform" id="rForm" autocomplete="off">
+  m.innerHTML = `<div class="rpanel"><div class="rmh"><div class="t">${d ? "Изменить: " + resc(d.title) : "Новый чек"}</div><button title="Закрыть" aria-label="Закрыть" type="button" class="rbtn sm" id="rex">✕</button></div><div class="rmb"><form class="rform" id="rForm" autocomplete="off">
     <div><div id="rflist" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px"></div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="rbtn pri" id="rpick">📷 Фото чека</button><button type="button" class="rbtn sq" id="rgCopy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="rbtn" id="rgPaste">📥 Вставить ответ</button></div><input type="file" id="rfile" multiple accept="image/*" hidden><textarea id="rgText" style="min-height:44px;margin-top:6px" placeholder="Ответ Gemini: вставь сюда, всё заполнится само"></textarea><div class="st" id="rgSt"></div></div>
     <div><label>Что куплено</label><input type="text" name="title" required placeholder="Например, телефон"></div>
     <div class="two"><div><label>Дата покупки</label><input type="date" name="date" required></div><div><label>Гарантия, месяцев</label><input type="number" name="months" min="0" max="120" inputmode="numeric"></div></div>

@@ -1,6 +1,6 @@
 "use strict";
 /* База wikivazr = папка wikivazr на твоём Диске. В ней по одной Google-таблице на каждый раздел
-   (Смотреть, Затеи, Мысли, Хотелки, Рецепты, Дневник). Одна строка = одна запись. Приложение и Gemini пишут в одни и те же строки.
+   (Смотреть, Планы, Заметки, Хотелки, Рецепты, Дневник). Одна строка = одна запись. Приложение и Gemini пишут в одни и те же строки.
    Картинки (постеры) лежат отдельно в posters.json, их в таблице нет. В репозитории только этот код, никаких данных. */
 (function(){
 const SK = "wiki-db", PNAME = "posters.json", DRV = "drive/v3/files", MIME = "application/vnd.google-apps.spreadsheet";
@@ -44,6 +44,7 @@ const yes = v => ["да","1","true","yes","+","✓","♥","избранное"].
 const hash = s => { let h = 5381; s = String(s || ""); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return String(h) + ":" + s.length; };
 
 /* ---------- запись <-> строка таблицы ---------- */
+const ALIAS = {diary:["Дневник"], plans:["wikivazr Затеи"], notes:["wikivazr Мысли"]};
 const TN = c => "wikivazr " + c.name;
 const SECS = () => LISTS.filter(l => !l.view || l.id === "diary");
 const DONE = ["готово","сделано","куплено","просмотрено","прочитано","done","выполнено"], NOW = ["сейчас","смотрю","делаю","читаю"];
@@ -141,8 +142,9 @@ async function ensureSheet(tk, c){
   const folder = await folderOf(tk);
   const nm = TN(c);
   let id = await findOldest(`mimeType='${MIME}' and name='${nm}' and '${folder}' in parents and trashed=false`, tk);
-  if (!id && c.id === "diary"){ // старый «Дневник» становится частью базы
-    id = await findOldest(`mimeType='${MIME}' and name='Дневник' and '${folder}' in parents and trashed=false`, tk);
+  for (const alias of (ALIAS[c.id] || [])){ // таблица со старым названием (раздел переименован) становится этой
+    if (id) break;
+    id = await findOldest(`mimeType='${MIME}' and name='${alias}' and '${folder}' in parents and trashed=false`, tk);
     if (id) await drive(`${DRV}/${id}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({name:nm})}, tk);
   }
   if (!id){
