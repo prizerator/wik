@@ -582,10 +582,13 @@ function loadView(v){
   el.onerror = () => { m.loading = false; toast("Не удалось загрузить раздел «" + m.name + "»"); };
   document.head.appendChild(el);
 }
+let centered = null;
 function render(){
   const c = L();
   if (!c.st.some(x => x.id === ui.tab)) ui.tab = c.st[0].id;
-  $("#lists").innerHTML = LISTS.map(l => `<button type="button" data-list="${l.id}" aria-pressed="${ui.list===l.id}"${ui.list===l.id ? ' style="view-transition-name:navsel"' : ""}>${l.name}</button>`).join("");
+  { const nav = $("#lists"), sl = nav.scrollLeft; nav.innerHTML = LISTS.map(l => `<button type="button" data-list="${l.id}" aria-pressed="${ui.list===l.id}"${ui.list===l.id ? ' style="view-transition-name:navsel"' : ""}>${l.name}</button>`).join(""); nav.scrollLeft = sl;
+    if (centered !== ui.list){ const first = centered === null; centered = ui.list; const pb = nav.querySelector("[aria-pressed=true]");
+      if (pb){ const nr = nav.getBoundingClientRect(), pr = pb.getBoundingClientRect(); nav.scrollTo({left:nav.scrollLeft + (pr.left - nr.left) - (nav.clientWidth - pr.width) / 2, behavior:first ? "auto" : "smooth"}); } } }
   $("#sortBtn").textContent = ui.sort === "new" ? "Новые ↓" : "Старые ↑"; $("#sortBtn").title = ui.sort === "new" ? "Сначала новые" : "Сначала старые";
   const hv = !!c.view;
   document.body.classList.toggle("light", c.id === "health"); applyTheme();
@@ -1083,7 +1086,6 @@ $("#lists").addEventListener("click", e => {
   try { localStorage.setItem("wiki-list", ui.list); } catch(err) {}
   vt(() => { render(); enter($("#board")); enter($("#health")); enter($("#receipts")); enter($("#diary")); });
   const vm = VIEWS[ui.list]; if (vm && window[vm.obj]) window[vm.obj].open();
-  const pb = $("#lists [aria-pressed=true]"); if (pb && pb.scrollIntoView) pb.scrollIntoView({inline:"center", block:"nearest", behavior:"smooth"});
 });
 
 /* перестановка пунктов сверху: взял (мышью потянул / пальцем зажал) и тащишь, остальные расступаются */
