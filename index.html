@@ -70,7 +70,7 @@ body *{transition-property:background-color,color,border-color,box-shadow,opacit
 .lists{display:flex;gap:6px;padding:0 16px 8px;overflow-x:auto;scrollbar-width:none}
 .lists::-webkit-scrollbar{display:none}
 .lists button{flex:1;white-space:nowrap;border:0;border-radius:12px;padding:9px 6px;background:var(--surface);color:var(--muted);font-weight:600;font-size:13.5px;box-shadow:inset 0 0 0 1px var(--line)}
-.lists button.dragging{transform:scale(1.08);box-shadow:0 6px 18px rgba(0,0,0,.35);position:relative;z-index:2;touch-action:none}
+.lists button.dragging{box-shadow:0 8px 20px rgba(0,0,0,.45);position:relative;z-index:3;touch-action:none;cursor:grabbing}
 .lists button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lists button[aria-pressed="true"]{background:var(--grad);color:#fff;box-shadow:none}
 a.tag{text-decoration:none}
@@ -1086,38 +1086,59 @@ $("#lists").addEventListener("click", e => {
   const pb = $("#lists [aria-pressed=true]"); if (pb && pb.scrollIntoView) pb.scrollIntoView({inline:"center", block:"nearest", behavior:"smooth"});
 });
 
-/* перестановка пунктов сверху: зажать и перетащить */
+/* перестановка пунктов сверху: взял (мышью потянул / пальцем зажал) и тащишь, остальные расступаются */
 (function(){
-  const nav = $("#lists"); let tm = 0, drag = null, down = null, sx = 0, sy = 0, moved = false;
+  const nav = $("#lists"); let tm = 0, down = null, sx = 0, sy = 0, st = null;
+  const btns = () => [...nav.querySelectorAll("[data-list]")];
   const cancel = () => { clearTimeout(tm); tm = 0; };
+  function lift(b, e){
+    const bs = btns(), rects = bs.map(x => x.getBoundingClientRect()), i0 = bs.indexOf(b);
+    st = {b, bs, i0, t:i0, w:rects.map(r => r.width), cx:rects.map(r => r.left + r.width / 2), gap:rects.length > 1 ? Math.max(0, rects[1].left - rects[0].right) : 6, sl0:nav.scrollLeft, dx:0, moved:false};
+    b.classList.add("dragging"); b.style.transition = "box-shadow .15s"; bs.forEach(x => { if (x !== b) x.style.transition = "transform .2s ease"; });
+    try { nav.setPointerCapture(e.pointerId); } catch(_) {}
+    try { navigator.vibrate && navigator.vibrate(12); } catch(_) {}
+    place(e.clientX);
+  }
+  function place(x){
+    const k = st; k.dx = (x - sx) + (nav.scrollLeft - k.sl0); if (Math.abs(k.dx) > 3) k.moved = true;
+    k.b.style.transform = `translateX(${k.dx}px) scale(1.07)`;
+    const c = k.cx[k.i0] + k.dx; let t = k.i0;
+    k.bs.forEach((_, j) => { if (j < k.i0 && c < k.cx[j]) t = Math.min(t, j); if (j > k.i0 && c > k.cx[j]) t = Math.max(t, j); });
+    k.t = t; const sh = k.w[k.i0] + k.gap;
+    k.bs.forEach((el, j) => { if (j === k.i0) return; el.style.transform = t > k.i0 && j > k.i0 && j <= t ? `translateX(${-sh}px)` : t < k.i0 && j >= t && j < k.i0 ? `translateX(${sh}px)` : ""; });
+  }
   nav.addEventListener("contextmenu", e => { if (e.target.closest("[data-list]")) e.preventDefault(); });
   nav.addEventListener("pointerdown", e => {
-    const b = e.target.closest("[data-list]"); if (!b || (e.pointerType === "mouse" && e.button)) return;
-    down = b; sx = e.clientX; sy = e.clientY; moved = false; cancel();
-    tm = setTimeout(() => { drag = b; b.classList.add("dragging"); try { navigator.vibrate && navigator.vibrate(15); } catch(_) {} }, 380);
+    const b = e.target.closest("[data-list]"); if (!b || st || (e.pointerType === "mouse" && e.button)) return;
+    down = b; sx = e.clientX; sy = e.clientY; cancel();
+    if (e.pointerType !== "mouse") tm = setTimeout(() => { tm = 0; lift(b, e); }, 380);
   });
   nav.addEventListener("pointermove", e => {
-    if (!drag){
-      if (tm && e.pointerType === "mouse" && e.buttons && Math.abs(e.clientX - sx) > 6){ const b = down; if (b){ cancel(); drag = b; b.classList.add("dragging"); try { nav.setPointerCapture(e.pointerId); } catch(_) {} } }
-      else if (tm && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) cancel();
-      if (!drag) return;
+    if (!st){
+      if (!down) return;
+      const far = Math.abs(e.clientX - sx) > (e.pointerType === "mouse" ? 4 : 8) || Math.abs(e.clientY - sy) > 8;
+      if (far && e.pointerType === "mouse" && e.buttons) lift(down, e); else if (far) cancel();
+      return;
     }
-    moved = true;
-    const bs = [...nav.querySelectorAll("[data-list]")].filter(x => x !== drag);
-    const over = bs.find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
-    if (over){ const r = over.getBoundingClientRect(), before = e.clientX < r.left + r.width / 2; nav.insertBefore(drag, before ? over : over.nextSibling); }
-    const nr = nav.getBoundingClientRect(); if (e.clientX < nr.left + 30) nav.scrollLeft -= 12; else if (e.clientX > nr.right - 30) nav.scrollLeft += 12;
+    place(e.clientX);
+    const nr = nav.getBoundingClientRect(); if (e.clientX < nr.left + 28) nav.scrollLeft -= 10; else if (e.clientX > nr.right - 28) nav.scrollLeft += 10;
   });
-  nav.addEventListener("touchmove", e => { if (drag) e.preventDefault(); }, {passive:false});
+  nav.addEventListener("touchmove", e => { if (st) e.preventDefault(); }, {passive:false});
   const end = () => {
-    cancel(); if (!drag) return;
-    const d = drag; drag = null; d.classList.remove("dragging");
-    if (moved){
-      const ord = [...nav.querySelectorAll("[data-list]")].map(x => x.dataset.list);
-      LISTS.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
-      try { localStorage.setItem("wiki-order", JSON.stringify(ord)); } catch(_) {}
-      nav.dataset.noclick = "1"; setTimeout(() => { delete nav.dataset.noclick; }, 400);
-    }
+    cancel(); down = null; if (!st) return;
+    const k = st; st = null; const moved = k.moved;
+    let fin = 0; if (k.t > k.i0) for (let j = k.i0 + 1; j <= k.t; j++) fin += k.w[j] + k.gap; else if (k.t < k.i0) for (let j = k.t; j < k.i0; j++) fin -= k.w[j] + k.gap;
+    k.b.style.transition = "transform .2s ease, box-shadow .2s"; k.b.style.transform = `translateX(${fin}px) scale(1)`; k.b.classList.remove("dragging");
+    setTimeout(() => {
+      k.bs.forEach(x => { x.style.transition = ""; x.style.transform = ""; });
+      if (k.t !== k.i0){
+        const ref = k.bs[k.t]; nav.insertBefore(k.b, k.t > k.i0 ? ref.nextSibling : ref);
+        const ord = btns().map(x => x.dataset.list);
+        LISTS.sort((x, y) => ord.indexOf(x.id) - ord.indexOf(y.id));
+        try { localStorage.setItem("wiki-order", JSON.stringify(ord)); } catch(_) {}
+      }
+    }, 210);
+    if (moved){ nav.dataset.noclick = "1"; setTimeout(() => { delete nav.dataset.noclick; }, 400); }
   };
   nav.addEventListener("pointerup", end); nav.addEventListener("pointercancel", end);
   nav.addEventListener("click", e => { if (nav.dataset.noclick){ e.stopImmediatePropagation(); e.preventDefault(); } }, true);
