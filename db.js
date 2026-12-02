@@ -4,8 +4,8 @@
    Картинки (постеры) лежат отдельно в posters.json, их в таблице нет. В репозитории только этот код, никаких данных. */
 (function(){
 const SK = "wiki-db", PNAME = "posters.json", DRV = "drive/v3/files", MIME = "application/vnd.google-apps.spreadsheet";
-let S = {sheets:{}, folder:"", pId:"", base:{}, pos:{}, status:"", migrated:false};
-try { const v = JSON.parse(localStorage.getItem(SK)); if (v) S = {sheets:v.sheets || {}, folder:v.folder || "", pId:v.pId || "", base:v.base || {}, pos:v.pos || {}, status:v.status || "", migrated:!!v.migrated, legacyDone:!!v.legacyDone}; } catch(e) {}
+let S = {mt:{}, sheets:{}, folder:"", pId:"", base:{}, pos:{}, status:"", migrated:false};
+try { const v = JSON.parse(localStorage.getItem(SK)); if (v) S = {mt:v.mt || {}, sheets:v.sheets || {}, folder:v.folder || "", pId:v.pId || "", base:v.base || {}, pos:v.pos || {}, status:v.status || "", migrated:!!v.migrated, legacyDone:!!v.legacyDone}; } catch(e) {}
 const ssave = () => { try { localStorage.setItem(SK, JSON.stringify(S)); } catch(e) {} };
 const norm = s => String(s ?? "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
 let busy = false, again = false, bad = [];
@@ -133,10 +133,18 @@ async function createSheet(tk, folder, name, rows){
 }
 const trashFile = (tk, id) => drive(`${DRV}/${id}`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify({trashed:true})}, tk);
 
-async function ensureSheet(tk, c){
+async function listMeta(tk){
+  const folder = await folderOf(tk), m = {};
+  const r = await (await drive(`${DRV}?q=${encodeURIComponent(`'${folder}' in parents and trashed=false`)}&pageSize=200&fields=files(id,modifiedTime)`, {}, tk)).json();
+  (r.files || []).forEach(f => { m[f.id] = f.modifiedTime || ""; }); return m;
+}
+const dirty = c => items.some(i => i.list === c.id && (i.deleted ? S.base[i.id] !== undefined : (fItem(i) && sigOf(fItem(i)) !== S.base[i.id])));
+
+async function ensureSheet(tk, c, meta){
   const cur = S.sheets[c.id];
   if (cur){
-    try { const r = await (await drive(`${DRV}/${cur}?fields=id,trashed`, {}, tk)).json(); if (!r.trashed) return cur; } catch(e) { if (e.status !== 404) throw e; }
+    if (meta && meta[cur] !== undefined) return cur;
+    if (!meta){ try { const r = await (await drive(`${DRV}/${cur}?fields=id,trashed`, {}, tk)).json(); if (!r.trashed) return cur; } catch(e) { if (e.status !== 404) throw e; } }
     delete S.sheets[c.id];
   }
   const folder = await folderOf(tk);
@@ -154,7 +162,8 @@ async function ensureSheet(tk, c){
   S.sheets[c.id] = id; ssave(); return id;
 }
 
-async function postersSync(tk, live){
+async function postersSync(tk, live, meta){
+  if (S.pId && meta && meta[S.pId] !== undefined && meta[S.pId] === S.mt[S.pId] && live.every(it => S.pos[it.id] === hash(it.poster || ""))) return;
   if (!S.pId){
     const folder = await folderOf(tk);
     S.pId = await findOldest(`name='${PNAME}' and '${folder}' in parents and trashed=false`, tk);
@@ -172,12 +181,15 @@ async function postersSync(tk, live){
     S.pos[it.id] = hash(it.poster || "");
   });
   Object.keys(P).forEach(k => { if (!ids.has(k)){ delete P[k]; ch = true; } });
-  if (ch) await drive(`upload/drive/v3/files/${S.pId}?uploadType=media`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(P)}, tk);
+  if (ch){ const r = await (await drive(`upload/drive/v3/files/${S.pId}?uploadType=media&fields=id,modifiedTime`, {method:"PATCH", headers:{"Content-Type":"application/json"}, body:JSON.stringify(P)}, tk)).json(); S.mt[S.pId] = r.modifiedTime || ""; }
+  else if (meta && meta[S.pId]) S.mt[S.pId] = meta[S.pId];
 }
 
 /* ---------- синхронизация одной таблицы-раздела ---------- */
-async function syncSec(tk, c){
-  const cols = colsOf(c), fileId = await ensureSheet(tk, c);
+async function syncSec(tk, c, meta){
+  const cur = S.sheets[c.id];
+  if (cur && meta[cur] !== undefined && meta[cur] === S.mt[cur] && !dirty(c)) return; // ни здесь, ни в таблице ничего не менялось
+  const cols = colsOf(c), fileId = await ensureSheet(tk, c, meta);
   const raw0 = await readCsv(tk, fileId);
   const mkIdx = h => { const o = {}; (h || []).map(norm).forEach((x, i) => { if (!(x in o)) o[x] = i; }); return o; };
   const idx = mkIdx(raw0[0]);
@@ -217,11 +229,12 @@ async function syncSec(tk, c){
     const re = (cells, ix) => cols.map(k => String(cells[ix[norm(k)]] ?? ""));
     const extra = fresh.slice(1).filter(r => r.some(v => String(v).trim()) && !had.has(r.join("\u0001"))).map(r => re(r, fi));
     const out = final.map(it => rowOf(it, fItem(it), c));
-    await drive(`upload/drive/v3/files/${fileId}?uploadType=media`, {method:"PATCH", headers:{"Content-Type":"text/csv; charset=UTF-8"}, body:toCsv([cols, ...out, ...raw.map(r => re(r, idx)), ...extra])}, tk);
+    const up = await (await drive(`upload/drive/v3/files/${fileId}?uploadType=media&fields=id,modifiedTime`, {method:"PATCH", headers:{"Content-Type":"text/csv; charset=UTF-8"}, body:toCsv([cols, ...out, ...raw.map(r => re(r, idx)), ...extra])}, tk)).json(); S.mt[fileId] = up.modifiedTime || "";
     if (extra.length) again = true;
     const back = (await readCsv(tk, fileId)).slice(1).filter(r => r.some(v => String(v).trim())).length; // проверяем, что таблица действительно приняла строки
     if (back < out.length + raw.length + extra.length) bad.push(`«${TN(c)}»: записано ${back} из ${out.length + raw.length + extra.length}`);
   }
+  if (!need && meta[fileId]) S.mt[fileId] = meta[fileId];
   final.forEach(it => { S.base[it.id] = sigOf(fItem(it)); });
   mine.filter(i => i.deleted).forEach(i => { delete S.base[i.id]; });
 }
@@ -257,8 +270,9 @@ async function sync(tk){
     if (!S.legacyDone){ await absorbLegacy(tk); S.legacyDone = true; ssave(); }
     bad = [];
     items.forEach(i => { if (!i.list) i.list = "media"; }); // старые записи без раздела были «Смотреть»
-    for (const c of SECS()) await syncSec(tk, c);
-    await postersSync(tk, items.filter(i => !i.deleted && SECS().some(c => c.id === i.list)));
+    await folderOf(tk); const meta = await listMeta(tk);
+    const res = await Promise.allSettled(SECS().map(c => syncSec(tk, c, meta))); const fail = res.find(r => r.status === "rejected"); if (fail) throw fail.reason;
+    await postersSync(tk, items.filter(i => !i.deleted && SECS().some(c => c.id === i.list)), meta);
     persist(); S.migrated = true;
     try { const bx = await findOldest(`mimeType='${MIME}' and name='Входящие' and '${await folderOf(tk)}' in parents and trashed=false`, tk); if (bx) await trashFile(tk, bx); } catch(e) {}
     if (bad.length){ S.status = "Таблица не приняла данные: " + bad.join("; "); ssave(); throw new Error(S.status); }
