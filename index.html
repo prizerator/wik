@@ -114,6 +114,8 @@ header.searching h1{display:none}
 .list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-bottom:8px;-webkit-overflow-scrolling:touch}
 .card{position:relative;overflow:hidden;flex-shrink:0;--pw:min(38%,140px);text-align:left;background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;display:flex;width:100%;min-height:58px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .card.dragging{opacity:.35}
+.card,.card *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.card img{-webkit-user-drag:none;user-drag:none;pointer-events:none}
+body.is-dragging #tabs [data-tab]{outline:2px dashed color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:2px}
 .cbody{position:relative;z-index:1;flex:1;min-width:0;padding:11px 12px;display:flex;flex-direction:column;gap:6px}
 .card.has-poster .cbody{padding-right:calc(var(--pw) * .62);min-height:84px}
 .poster{position:absolute;top:0;right:0;bottom:0;width:var(--pw);background-size:cover;background-position:center 18%;background-repeat:no-repeat;
@@ -997,6 +999,8 @@ function beginDrag(){
   drag.ghost = g; drag.offX = Math.min(drag.x - r.left, 120); drag.offY = Math.min(drag.y - r.top, 40);
   drag.card.classList.add("dragging");
   document.body.classList.add("is-dragging");
+  const bd = $("#board"); bd.style.overflow = "hidden"; bd.style.touchAction = "none"; // пока тащим, список не должен прокручиваться
+  try { drag.card.setPointerCapture(drag.pid); } catch(e) {}
   try { if (navigator.vibrate) navigator.vibrate(12); } catch(e) {}
   moveGhost(drag.x, drag.y);
 }
@@ -1005,6 +1009,8 @@ function clearHover(){ document.querySelectorAll(".drop").forEach(n => n.classLi
 function endDrag(){
   if (!drag) return;
   clearTimeout(drag.timer);
+  if (drag.card) drag.card.classList.remove("dragging");
+  const bd = $("#board"); bd.style.overflow = ""; bd.style.touchAction = "";
   if (drag.ghost) drag.ghost.remove();
   document.body.classList.remove("is-dragging");
   clearHover();
@@ -1039,6 +1045,7 @@ document.addEventListener("pointermove", e => {
     else if (moved > 10){ clearTimeout(drag.timer); drag = null; return; }
     if (!drag || !drag.started) return;
   }
+  drag.lx = e.clientX; drag.ly = e.clientY;
   moveGhost(e.clientX, e.clientY);
   const t = describeTarget(document.elementFromPoint(e.clientX, e.clientY));
   clearHover();
@@ -1055,7 +1062,13 @@ document.addEventListener("pointerup", e => {
     applyDrop(id, t);
   } else endDrag();
 });
-document.addEventListener("pointercancel", e => { if (drag && e.pointerId === drag.pid){ if (drag.started) lastDragEnd = Date.now(); endDrag(); } });
+document.addEventListener("pointercancel", e => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  if (drag.started){ // браузер отобрал касание: считаем, что отпустили там, где палец был в последний раз
+    lastDragEnd = Date.now(); const id = drag.id, t = drag.lx !== undefined ? describeTarget(document.elementFromPoint(drag.lx, drag.ly)) : null;
+    endDrag(); applyDrop(id, t);
+  } else endDrag();
+});
 document.addEventListener("touchmove", e => { if (drag && drag.started) e.preventDefault(); }, {passive:false});
 $("#board").addEventListener("contextmenu", e => { if (e.target.closest(".card")) e.preventDefault(); });
 
