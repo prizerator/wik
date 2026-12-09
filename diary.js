@@ -61,13 +61,20 @@ function insights(rows){
   if (L.length >= 3 && E.length >= 3) out.push(`Если отбой после часа ночи, на следующий день в среднем ${avg(L).toFixed(1)}, иначе ${avg(E).toFixed(1)}.`);
   return out;
 }
-function spark(vals, lo, hi, color, extra){
-  if (extra) return `<div style="position:relative">${spark(vals, lo, hi, color)}<div style="position:absolute;inset:0">${spark(extra, lo, hi, "#e0699b")}</div></div>`;
+function spark(vals, lo, hi, color, extra, dates){
   const W = 300, H = 56, n = vals.length; if (!n) return "";
-  const x = i => n === 1 ? W / 2 : 6 + i * (W - 12) / (n - 1), y = v => H - 6 - (v - lo) / (hi - lo || 1) * (H - 12);
-  let d = "", pen = false, dots = "";
-  vals.forEach((v, i) => { if (v === null){ pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1) + " "; pen = true; dots += `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.4" fill="${color}"/>`; });
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:56px"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${dots}</svg>`;
+  const px = i => n === 1 ? 50 : (6 + i * (W - 12) / (n - 1)) / W * 100, py = v => (H - 6 - (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo || 1) * (H - 12)) / H * 100;
+  const one = (vs, c) => { let d = "", pen = false, dots = "";
+    vs.forEach((v, i) => { if (v === null) return; d += (pen ? "L" : "M") + (px(i) * W / 100).toFixed(1) + " " + (py(v) * H / 100).toFixed(1) + " "; pen = true; dots += `<i style="left:${px(i).toFixed(2)}%;top:${py(v).toFixed(2)}%;background:${c};width:${n > 14 ? 4 : 6}px;height:${n > 14 ? 4 : 6}px"></i>`; });
+    return {line:`<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`, dots}; };
+  const A = one(vals, color), B = extra ? one(extra, "#e0699b") : {line:"", dots:""};
+  let axis = "";
+  if (dates && dates.length === n){
+    const k = Math.min(n, 5), seen = new Set();
+    for (let t = 0; t < k; t++){ const i = k === 1 ? 0 : Math.round(t * (n - 1) / (k - 1)); if (seen.has(i)) continue; seen.add(i); const dd = String(dates[i] || ""); if (!dd) continue;
+      axis += `<b style="left:${px(i).toFixed(2)}%;transform:translateX(${i === 0 && n > 1 ? "-8%" : i === n - 1 && n > 1 ? "-92%" : "-50%"})">${+dd.slice(8, 10)}.${dd.slice(5, 7)}</b>`; }
+  }
+  return `<div class="spk"><div class="spb"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${B.line}${A.line}</svg>${B.dots}${A.dots}</div>${axis ? `<div class="spx">${axis}</div>` : ""}</div>`;
 }
 
 /* ---------- стили ---------- */
@@ -82,6 +89,9 @@ css.textContent = `
 .dcharts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:8px 0 12px}
 .dch{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
 .dch .h{display:flex;justify-content:space-between;gap:6px;font-size:12.5px;color:var(--muted)}.dch .h b{color:var(--ink);white-space:nowrap}.dch .h span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spk{margin-top:4px}.spb{position:relative;height:56px;border-bottom:1px solid var(--line)}.spb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.spb i{position:absolute;width:6px;height:6px;border-radius:50%;transform:translate(-50%,-50%)}
+.spx{position:relative;height:13px;margin-top:2px}.spx b{position:absolute;top:0;font-size:9.5px;line-height:13px;font-weight:500;color:var(--muted);white-space:nowrap}
 .dins{padding:0 2px;margin:0 0 12px;font-size:13.5px;line-height:1.45;color:var(--muted)}
 .dins p{margin:4px 0}
 .dlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
@@ -109,7 +119,7 @@ function render(){
   const sl = last.map(r => { const i = rows.indexOf(r); return sleepOf(i, rows); });
   const chart = (title, vals, lo, hi, color, unit, extra) => { const v = vals.filter(x => x !== null && x !== ""); const a = avg(v); const ex = extra ? extra.map(x => x === "" ? null : x) : null;
     const hv = unit === "bp" ? (() => { const e = extra.filter(x => x !== null); return a === null ? "—" : Math.round(a) + "/" + Math.round(avg(e)) + " ср."; })() : a === null ? "—" : a.toFixed(unit === "ккал" ? 0 : 1) + " ср.";
-    return `<div class="dch"><div class="h"><span>${title}</span><b>${hv}</b></div>${spark(vals.map(x => x === "" ? null : x), lo, hi, color, ex)}</div>`; };
+    return `<div class="dch"><div class="h"><span>${title}</span><b>${hv}</b></div>${spark(vals.map(x => x === "" ? null : x), lo, hi, color, ex, last.map(r => r.d))}</div>`; };
   const bps = last.map(r => bpAvg(r.bp));
   const ins = insights(rows);
   root.innerHTML = `
