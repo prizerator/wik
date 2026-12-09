@@ -34,6 +34,7 @@ css.textContent = `
 .hbtn{box-shadow:0 1px 0 rgba(0,0,0,.03)}
 .hbtn.sm{padding:4px 9px;font-size:13px}
 .hbtn.sq{padding:0;width:38px;height:36px;display:inline-flex;align-items:center;justify-content:center}.hbtn.sq.sm{width:34px;height:30px}
+.hbtn.grow{flex:1 1 auto}
 .hbtn.del{color:var(--danger);border-color:var(--danger)}
 .hyear{font-weight:700;color:var(--muted);margin:16px 0 6px;font-size:14px}
 .hcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px}
@@ -242,18 +243,18 @@ function toolBtns(d, inCard){
 }
 function chips(){
   const all = docs();
-  const cats = ["Все", ...H.cats.filter(k => all.some(d => d.cat === k))];
-  const countries = ["Все", ...new Set(all.map(d => d.country).filter(Boolean))];
+  const cats = H.cats.filter(k => all.some(d => d.cat === k));
+  const countries = [...new Set(all.map(d => d.country).filter(Boolean))];
   const chip = (on, attr, label, n, vn) => `<button type="button" class="chip" ${attr} aria-pressed="${on}"${on && vn ? ` style="view-transition-name:${vn}"` : ""}>${hesc(label)}${n != null ? ` <small>${n}</small>` : ""}</button>`;
-  return `<div class="htop">${cats.map(k => chip(hs.cat === k, `data-cat="${hesc(k)}"`, k === "Все" ? "Все разделы" : k, k === "Все" ? all.length : all.filter(d => d.cat === k).length, "selcat")).join("")}</div>` +
-    `<div class="htop">${countries.length > 2 ? countries.map(k => chip(hs.country === k, `data-country="${hesc(k)}"`, k === "Все" ? "Все страны" : k, null, "selcountry")).join("") : ""}${chip(hs.flags, "data-flags", "↑↓ только с отклонениями", null, "selflag")}</div>`;
+  return `<div class="htop">${cats.map(k => chip(hs.cat === k, `data-cat="${hesc(k)}"`, k, all.filter(d => d.cat === k).length, "selcat")).join("")}</div>` +
+    `<div class="htop">${countries.length > 1 ? countries.map(k => chip(hs.country === k, `data-country="${hesc(k)}"`, k, null, "selcountry")).join("") : ""}${chip(hs.flags, "data-flags", "↑↓ только с отклонениями", null, "selflag")}</div>`;
 }
 function render(){
   const box = q$("#health"); if (!box || box.hidden) return;
   const list = filtered();
-  let html = `<div class="htop"><button type="button" class="hbtn pri" data-act="add">+ Добавить документ</button><button type="button" class="hbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button type="button" class="hbtn" data-act="import">📁 Подключить старую Медкарту</button><button type="button" class="hbtn" data-act="verify">✔ Проверить перенос</button><button title="Обновить из Google" aria-label="Обновить из Google" type="button" class="hbtn" data-act="sync">⟳</button></div>`;
+  let html = `<div class="htop"><button type="button" class="hbtn pri grow" data-act="add">+ Добавить</button><button type="button" class="hbtn sq" data-act="copy" title="Скопировать запрос для Gemini" aria-label="Скопировать запрос для Gemini">${GICON}</button><button title="Обновить из Google" aria-label="Обновить из Google" type="button" class="hbtn sq" data-act="sync">⟳</button></div>`;
   html += `<div class="hst">${hesc(hs.status || "")}</div>` + chips() + trend(list);
-  if (!list.length) html += `<div class="empty" style="color:var(--muted);text-align:center;padding:30px 10px">${docs().length ? "Ничего не нашлось" : "Пока пусто. Нажми «Добавить документ» или перенеси старую Медкарту."}</div>`;
+  if (!list.length) html += `<div class="empty" style="color:var(--muted);text-align:center;padding:30px 10px">${docs().length ? "Ничего не нашлось" : "Пока пусто. Нажми «Добавить»."}</div>`;
   let year = "";
   list.forEach(d => {
     const y = (d.date || "").slice(0, 4);
@@ -780,8 +781,8 @@ const box = q$("#health");
 if (box){
   box.addEventListener("click", e => {
     const t = e.target;
-    const c = t.closest("[data-cat]"); if (c){ hs.cat = c.dataset.cat; vt(() => { render(); enter(box); }); return; }
-    const co = t.closest("[data-country]"); if (co){ hs.country = co.dataset.country; vt(() => { render(); enter(box); }); return; }
+    const c = t.closest("[data-cat]"); if (c){ hs.cat = hs.cat === c.dataset.cat ? "Все" : c.dataset.cat; vt(() => { render(); enter(box); }); return; }
+    const co = t.closest("[data-country]"); if (co){ hs.country = hs.country === co.dataset.country ? "Все" : co.dataset.country; vt(() => { render(); enter(box); }); return; }
     if (t.closest("[data-flags]")){ hs.flags = !hs.flags; vt(() => { render(); enter(box); }); return; }
     const a = t.closest("[data-act]");
     if (a){
