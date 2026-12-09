@@ -35,6 +35,10 @@ css.textContent = `
 .hbtn.sm{padding:4px 9px;font-size:13px}
 .hbtn.sq{padding:0;width:38px;height:36px;display:inline-flex;align-items:center;justify-content:center}.hbtn.sq.sm{width:34px;height:30px}
 .hbtn.grow{flex:1 1 auto}
+#health .hfil{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto;margin:4px -16px 10px;padding:0 16px 2px;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent)}
+#health .hfil::-webkit-scrollbar{display:none}
+#health .hfil .chip{flex:none;white-space:nowrap;padding:4px 10px;font-size:13px;min-height:0}
+.hsep{flex:none;width:1px;align-self:stretch;margin:4px 2px;background:var(--line)}
 .hbtn.del{color:var(--danger);border-color:var(--danger)}
 .hyear{font-weight:700;color:var(--muted);margin:16px 0 6px;font-size:14px}
 .hcard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px;display:flex;flex-direction:column;gap:6px}
@@ -246,8 +250,9 @@ function chips(){
   const cats = H.cats.filter(k => all.some(d => d.cat === k));
   const countries = [...new Set(all.map(d => d.country).filter(Boolean))];
   const chip = (on, attr, label, n, vn) => `<button type="button" class="chip" ${attr} aria-pressed="${on}"${on && vn ? ` style="view-transition-name:${vn}"` : ""}>${hesc(label)}${n != null ? ` <small>${n}</small>` : ""}</button>`;
-  return `<div class="htop">${cats.map(k => chip(hs.cat === k, `data-cat="${hesc(k)}"`, k, all.filter(d => d.cat === k).length, "selcat")).join("")}</div>` +
-    `<div class="htop">${countries.length > 1 ? countries.map(k => chip(hs.country === k, `data-country="${hesc(k)}"`, k, null, "selcountry")).join("") : ""}${chip(hs.flags, "data-flags", "↑↓ только с отклонениями", null, "selflag")}</div>`;
+  const cc = cats.map(k => chip(hs.cat === k, `data-cat="${hesc(k)}"`, k, all.filter(d => d.cat === k).length, "selcat")).join("");
+  const co = countries.length > 1 ? `<span class="hsep"></span>` + countries.map(k => chip(hs.country === k, `data-country="${hesc(k)}"`, k, null, "selcountry")).join("") : "";
+  return `<div class="hfil">${cc}${co}<span class="hsep"></span>${chip(hs.flags, "data-flags", "↑↓ отклонения", null, "selflag")}</div>`;
 }
 function render(){
   const box = q$("#health"); if (!box || box.hidden) return;
